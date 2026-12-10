@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Жол — такси Кандыагаш (прототип)</title>
+<meta name="claude:search" content="Кликабельный прототип приложения такси для города Кандыагаш. Выбираешь точки на схеме города, видишь цену по тарифу, заказываешь, смотришь как машина едет по маршруту. Похоже на Яндекс Go или inDrive, но с демо-данными.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#e3ecf2;--panel:#fff;--ink:#12263a;--mute:#5b6f80;--y:#ffc20e;--line:#d3dfe7;--road:#fff;--blk:#cddce6;--route:#1d6fe0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1823;--panel:#172735;--ink:#e8f0f5;--mute:#93a7b6;--line:#27394a;--road:#24394d;--blk:#1a2c3c;--route:#5aa2ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1823;--panel:#172735;--ink:#e8f0f5;--mute:#93a7b6;--line:#27394a;--road:#24394d;--blk:#1a2c3c;--route:#5aa2ff;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.4 Onest,system-ui,sans-serif;display:flex;justify-content:center;min-height:100vh}
+.app{width:100%;max-width:430px;display:flex;flex-direction:column;background:var(--panel)}
+header{display:flex;align-items:baseline;justify-content:space-between;padding:14px 18px 10px}
+header h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.01em}
+header small{color:var(--mute)}
+.map{background:var(--blk);border-block:1px solid var(--line)}
+svg{display:block;width:100%;height:auto}
+.pin{cursor:pointer}
+.pin:focus-visible circle{outline:3px solid var(--route)}
+.pin text{font:600 10px Onest,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--blk);stroke-width:3px}
+.sheet{padding:16px 18px 22px;display:flex;flex-direction:column;gap:12px}
+.fld{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:2px solid var(--line);background:none;color:inherit;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer}
+.fld.on{border-color:var(--y)}
+.fld span{color:var(--mute);min-width:56px}
+.fld b{font-weight:600}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;border:3px solid var(--ink)}
+.dot.a{background:var(--y)}.dot.b{background:var(--ink)}
+.hint{color:var(--mute);margin:0}
+.tar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tar button{border:2px solid var(--line);background:none;color:inherit;border-radius:12px;padding:10px 12px;text-align:left;font:inherit;cursor:pointer}
+.tar button.on{border-color:var(--y);background:color-mix(in srgb,var(--y) 14%,transparent)}
+.tar strong{display:block;font-size:18px}
+.tar span{color:var(--mute);font-size:13px}
+.cta{border:0;border-radius:12px;background:var(--y);color:#12263a;font:800 16px Onest,sans-serif;padding:14px;cursor:pointer}
+.cta:disabled{opacity:.45;cursor:default}
+.ghost{border:2px solid var(--line);background:none;color:inherit;border-radius:12px;font:600 15px Onest,sans-serif;padding:11px;cursor:pointer}
+.drv{display:flex;gap:12px;align-items:center}
+.ava{width:46px;height:46px;border-radius:50%;background:var(--y);display:grid;place-items:center;font-size:22px;flex:none}
+.plate{display:inline-block;border:2px solid var(--ink);border-radius:6px;padding:0 6px;font-weight:800;letter-spacing:.04em}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--y)}
+.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--y);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.row{display:flex;align-items:center;gap:12px}
+.big{font-size:28px;font-weight:800}
+.stars button{font-size:30px;background:none;border:0;cursor:pointer;color:var(--line);padding:0 2px}
+.stars button.on{color:var(--y)}
+footer{padding:0 18px 18px;color:var(--mute);font-size:12px}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+</style>
+</head>
+<body>
+<main class="app">
+<header><h1>Жол</h1><small>такси · Кандыагаш</small></header>
+<div class="map"><svg id="map" viewBox="0 0 340 290" role="img" aria-label="Условная схема города"></svg></div>
+<div class="sheet" id="sheet"></div>
+<footer>Прототип. Схема города условная, названия мест и цены придуманы для демо.</footer>
+</main>
+<script>
+const P=[
+{n:'Вокзал',x:50,y:230},{n:'Автовокзал',x:130,y:230},{n:'Микрорайон',x:290,y:230},
+{n:'Рынок',x:210,y:170},{n:'Площадь',x:130,y:110},{n:'Больница',x:290,y:110},
+{n:'Школа',x:50,y:110},{n:'Парк',x:50,y:50}];
+const T=[{n:'Эконом',b:350,k:110,min:500},{n:'Комфорт',b:450,k:150,min:650}];
+const DR=[{n:'Ерлан',c:'Toyota Camry, белая',p:'123 ABC 04',r:'4,9'},{n:'Марат',c:'Hyundai Elantra, серая',p:'456 KZD 04',r:'4,8'},{n:'Айдос',c:'Kia Rio, синяя',p:'789 QWE 04',r:'4,7'}];
+const S={from:0,to:null,act:'to',t:0,ph:'pick',drv:null,prog:0,rate:0};
+const $=s=>document.querySelector(s);
+const route=(a,b)=>`M${a.x} ${a.y}H${b.x}V${b.y}`;
+const km=(a,b)=>(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))*7.5/1000;
+const price=t=>{const d=km(P[S.from],P[S.to]),c=T[t];return Math.max(c.min,Math.round((c.b+d*c.k)/50)*50)};
+const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
+const mins=(a,b)=>Math.max(2,Math.round(km(a,b)/0.5));
+let raf=0,tmr=0;
+
+function drawMap(){
+  let h='<rect width="340" height="290" fill="var(--blk)"/>';
+  [50,130,210,290].forEach(x=>h+=`<line x1="${x}" y1="20" x2="${x}" y2="260" stroke="var(--road)" stroke-width="14"/>`);
+  [50,110,170,230].forEach(y=>h+=`<line x1="20" y1="${y}" x2="320" y2="${y}" stroke="var(--road)" stroke-width="14"/>`);
+  h+='<line x1="0" y1="272" x2="340" y2="272" stroke="var(--mute)" stroke-width="3" stroke-dasharray="8 5"/>';
+  h+='<path id="rt" d="" fill="none" stroke="var(--route)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>';
+  P.forEach((p,i)=>{
+    const f=i===S.from,t=i===S.to;
+    h+=`<g class="pin" tabindex="0" role="button" aria-label="${p.n}" data-i="${i}"><circle cx="${p.x}" cy="${p.y}" r="9" fill="${f?'var(--y)':t?'var(--ink)':'var(--panel)'}" stroke="var(--ink)" stroke-width="3"/><text x="${p.x}" y="${p.y+22}" text-anchor="middle">${p.n}</text></g>`;
+  });
+  h+='<g id="car" style="display:none"><circle r="12" fill="var(--y)" stroke="var(--ink)" stroke-width="2"/><text y="5" text-anchor="middle" font-size="14">🚕</text></g>';
+  $('#map').innerHTML=h;
+  if(S.to!==null)$('#rt').setAttribute('d',route(P[S.from],P[S.to]));
+  document.querySelectorAll('.pin').forEach(g=>{
+    const go=()=>pick(+g.dataset.i);
+    g.onclick=go;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
+  });
+}
+function pick(i){
+  if(S.ph!=='pick')return;
+  if(S.act==='from'){S.from=i;if(S.to===i)S.to=null;S.act='to'}
+  else{if(i===S.from)return;S.to=i}
+  drawMap();render();
+}
+function act(a){if(S.ph==='pick'){S.act=a;render()}}
+function setT(t){S.t=t;render()}
+
+function move(d,ms,tick,done){
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);
+  const L=p.getTotalLength(),car=$('#car');car.style.display='';
+  const t0=performance.now();
+  (function f(now){
+    const k=Math.min(1,(now-t0)/ms),pt=p.getPointAtLength(L*k);
+    car.setAttribute('transform',`translate(${pt.x} ${pt.y})`);tick&&tick(k);
+    if(k<1)raf=requestAnimationFrame(f);else done&&done();
+  })(t0);
+}
+function order(){
+  S.ph='search';S.drv=DR[Math.floor(Math.random()*DR.length)];render();
+  tmr=setTimeout(()=>{
+    S.ph='come';render();
+    const gx=[50,130,210,290],gy=[50,110,170,230];
+    const st={x:gx[Math.floor(Math.random()*4)],y:gy[Math.floor(Math.random()*4)]};
+    S.eta=mins(st,P[S.from]);render();
+    move(route(st,P[S.from]),4500,k=>{const b=$('#pg');b&&(b.style.width=k*100+'%')},()=>{
+      S.ph='ride';render();
+      move(route(P[S.from],P[S.to]),7000,k=>{const b=$('#pg');b&&(b.style.width=k*100+'%')},()=>{S.ph='done';render()});
+    });
+  },2200);
+}
+function cancel(){clearTimeout(tmr);cancelAnimationFrame(raf);S.ph='pick';drawMap();render()}
+function reset(){S.to=null;S.from=0;S.act='to';S.ph='pick';S.rate=0;drawMap();render()}
+function rate(n){S.rate=n;render()}
+
+function drvCard(){
+  const d=S.drv;
+  return `<div class="drv"><div class="ava">🧔</div><div><b>${d.n}</b> · ★ ${d.r}<br><span class="hint">${d.c}</span><br><span class="plate">${d.p}</span></div></div>`;
+}
+function render(){
+  const el=$('#sheet'),A=P[S.from],B=S.to!==null?P[S.to]:null;
+  if(S.ph==='pick'){
+    const ready=B!==null;
+    el.innerHTML=`<button class="fld ${S.act==='from'?'on':''}" onclick="act('from')"><i class="dot a"></i><span>Откуда</span><b>${A.n}</b></button>
+    <button class="fld ${S.act==='to'?'on':''}" onclick="act('to')"><i class="dot b"></i><span>Куда</span><b>${B?B.n:'Выберите на схеме'}</b></button>
+    ${ready?`<div class="tar">${T.map((c,i)=>`<button class="${S.t===i?'on':''}" onclick="setT(${i})"><strong>${fmt(price(i))}</strong>${c.n}<br><span>~${mins(A,B)} мин в пути</span></button>`).join('')}</div>`
+    :`<p class="hint">Нажмите на точку на схеме, чтобы выбрать ${S.act==='from'?'откуда':'куда'} ехать.</p>`}
+    <button class="cta" ${ready?'':'disabled'} onclick="order()">Заказать такси</button>`;
+  }else if(S.ph==='search'){
+    el.innerHTML=`<div class="row"><div class="spin"></div><b>Ищем водителя рядом…</b></div><p class="hint">${A.n} → ${B.n} · ${T[S.t].n} · ${fmt(price(S.t))}</p><button class="ghost" onclick="cancel()">Отменить заказ</button>`;
+  }else if(S.ph==='come'){
+    el.innerHTML=`${drvCard()}<b>Водитель едет к вам, ~${S.eta} мин</b><div class="bar"><i id="pg"></i></div><button class="ghost" onclick="cancel()">Отменить поездку</button>`;
+  }else if(S.ph==='ride'){
+    el.innerHTML=`${drvCard()}<b>Едем в точку «${B.n}»</b><div class="bar"><i id="pg"></i></div><p class="hint">К оплате: ${fmt(price(S.t))}, наличными или картой.</p>`;
+  }else{
+    el.innerHTML=`<div class="big">Приехали</div><p class="hint">${A.n} → ${B.n} · ${fmt(price(S.t))}</p>
+    <div class="stars" role="group" aria-label="Оценка">${[1,2,3,4,5].map(n=>`<button class="${n<=S.rate?'on':''}" aria-label="${n}" onclick="rate(${n})">★</button>`).join('')}</div>
+    <p class="hint">${S.rate?'Спасибо за оценку!':'Оцените поездку с водителем '+S.drv.n+'.'}</p>
+    <button class="cta" onclick="reset()">Новая поездка</button>`;
+  }
+}
+drawMap();render();
+</script>
+</body>
+</html>

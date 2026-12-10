@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Жол — такси Кандыагаш, карта</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap">
+<style>
+:root{--ink:#12263a;--mute:#5b6f80;--y:#ffc20e;--line:#d3dfe7}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font:400 15px/1.4 Onest,system-ui,sans-serif;color:var(--ink)}
+#m{position:absolute;inset:0}
+.panel{position:absolute;z-index:1000;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:430px;background:#fff;border-radius:18px 18px 0 0;padding:16px 18px 20px;box-shadow:0 -4px 18px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:10px}
+.top{position:absolute;z-index:1000;top:10px;left:10px;background:#fff;border-radius:12px;padding:8px 14px;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+.top b{font-weight:800;font-size:18px}.top small{color:var(--mute)}
+.hint{color:var(--mute);margin:0}
+.tar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tar button{border:2px solid var(--line);background:#fff;color:inherit;border-radius:12px;padding:10px 12px;text-align:left;font:inherit;cursor:pointer}
+.tar button.on{border-color:var(--y);background:#fff8dc}
+.tar strong{display:block;font-size:18px}.tar span{color:var(--mute);font-size:13px}
+.cta{border:0;border-radius:12px;background:var(--y);color:var(--ink);font:800 16px Onest,sans-serif;padding:14px;cursor:pointer}
+.cta:disabled{opacity:.45;cursor:default}
+.ghost{border:2px solid var(--line);background:#fff;color:inherit;border-radius:12px;font:600 15px Onest,sans-serif;padding:11px;cursor:pointer}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--y)}
+.big{font-size:26px;font-weight:800}
+.taxi{font-size:26px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+</style>
+</head>
+<body>
+<div id="m"></div>
+<div class="top"><b>Жол</b> <small>такси · Кандыагаш</small></div>
+<div class="panel" id="p"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const CENTER=[49.4667,57.4167];
+const map=L.map('m',{zoomControl:true}).setView(CENTER,14);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© участники OpenStreetMap'}).addTo(map);
+const T=[{n:'Эконом',b:350,k:110,min:500},{n:'Комфорт',b:450,k:150,min:650}];
+const $=s=>document.querySelector(s);
+const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
+let A=null,B=null,mA,mB,line,car,route=[],dist=0,dur=0,tar=0,ph='pick',raf=0,tmr=0;
+
+const pin=(c,l)=>L.divIcon({className:'',html:`<div style="width:26px;height:26px;border-radius:50%;background:${c};border:4px solid #12263a;"></div>`,iconSize:[26,26],iconAnchor:[13,13]});
+const price=t=>Math.max(T[t].min,Math.round((T[t].b+dist*T[t].k)/50)*50);
+
+map.on('click',e=>{
+  if(ph!=='pick')return;
+  if(!A){A=e.latlng;mA=L.marker(A,{icon:pin('#ffc20e'),draggable:true}).addTo(map).on('dragend',ev=>{A=ev.target.getLatLng();calc()})}
+  else{B=e.latlng;if(!mB){mB=L.marker(B,{icon:pin('#12263a'),draggable:true}).addTo(map).on('dragend',ev=>{B=ev.target.getLatLng();calc()})}else mB.setLatLng(B)}
+  calc();
+});
+
+async function calc(){
+  if(!A||!B){render();return}
+  try{
+    const u=`https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson`;
+    const j=await (await fetch(u)).json(),r=j.routes[0];
+    route=r.geometry.coordinates.map(c=>[c[1],c[0]]);dist=r.distance/1000;dur=Math.max(2,Math.round(r.duration/60));
+  }catch(e){
+    route=[[A.lat,A.lng],[B.lat,B.lng]];dist=A.distanceTo(B)/1000*1.3;dur=Math.max(2,Math.round(dist*2));
+  }
+  line&&line.remove();
+  line=L.polyline(route,{color:'#1d6fe0',weight:6,opacity:.85}).addTo(map);
+  map.fitBounds(line.getBounds(),{padding:[60,60],paddingBottomRight:[60,260]});
+  render();
+}
+
+function move(path,ms,tick,done){
+  const t0=performance.now();
+  if(!car)car=L.marker(path[0],{icon:L.divIcon({className:'',html:'<div class="taxi">🚕</div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map);
+  (function f(now){
+    const k=Math.min(1,(now-t0)/ms),x=k*(path.length-1),i=Math.floor(x),a=path[i],b=path[Math.min(i+1,path.length-1)],f2=x-i;
+    car.setLatLng([a[0]+(b[0]-a[0])*f2,a[1]+(b[1]-a[1])*f2]);
+    tick&&tick(k);
+    if(k<1)raf=requestAnimationFrame(f);else done&&done();
+  })(t0);
+}
+const prog=k=>{const b=$('#pg');if(b)b.style.width=k*100+'%'};
+function order(){
+  ph='search';render();
+  tmr=setTimeout(()=>{
+    ph='come';render();
+    const s=[A.lat+0.005,A.lng-0.006];
+    move([s,[A.lat,A.lng]],4500,prog,()=>{ph='ride';render();move(route,Math.max(6000,dist*2500),prog,()=>{ph='done';render()})});
+  },2200);
+}
+function cancel(){clearTimeout(tmr);cancelAnimationFrame(raf);car&&car.remove();car=null;ph='pick';render()}
+function reset(){cancel();[mA,mB,line].forEach(x=>x&&x.remove());A=B=mA=mB=line=null;map.setView(CENTER,14);render()}
+function setT(t){tar=t;render()}
+
+function render(){
+  const el=$('#p');
+  if(ph==='pick'){
+    if(!A)el.innerHTML='<p class="hint"><b>Шаг 1.</b> Нажмите на карте, где вас забрать.</p>';
+    else if(!B)el.innerHTML='<p class="hint"><b>Шаг 2.</b> Нажмите на карте, куда ехать.</p><button class="ghost" onclick="reset()">Сбросить точки</button>';
+    else el.innerHTML=`<p class="hint">${dist.toFixed(1)} км · ~${dur} мин. Точки можно перетащить.</p>
+      <div class="tar">${T.map((c,i)=>`<button class="${tar===i?'on':''}" onclick="setT(${i})"><strong>${fmt(price(i))}</strong>${c.n}<br><span>~${dur} мин в пути</span></button>`).join('')}</div>
+      <button class="cta" onclick="order()">Заказать такси</button><button class="ghost" onclick="reset()">Сбросить точки</button>`;
+  }else if(ph==='search')el.innerHTML=`<b>Ищем водителя рядом…</b><button class="ghost" onclick="cancel()">Отменить заказ</button>`;
+  else if(ph==='come')el.innerHTML=`<b>Водитель Ерлан едет к вам</b><span class="hint">Toyota Camry, белая · 123 ABC 04</span><div class="bar"><i id="pg"></i></div><button class="ghost" onclick="cancel()">Отменить поездку</button>`;
+  else if(ph==='ride')el.innerHTML=`<b>Едем к точке назначения</b><div class="bar"><i id="pg"></i></div><p class="hint">К оплате: ${fmt(price(tar))}</p>`;
+  else el.innerHTML=`<div class="big">Приехали</div><p class="hint">${dist.toFixed(1)} км · ${fmt(price(tar))}</p><button class="cta" onclick="reset()">Новая поездка</button>`;
+}
+render();
+</script>
+</body>
+</html>

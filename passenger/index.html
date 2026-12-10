@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Жол — такси Кандыагаш</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffc20e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Жол такси">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap">
+<style>
+:root{--ink:#12263a;--mute:#5b6f80;--y:#ffc20e;--line:#d9e3ea;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;font:400 15px/1.4 Onest,system-ui,sans-serif;color:var(--ink);background:#e9eef2}
+#m{position:fixed;inset:0}
+.top{position:fixed;z-index:10;left:12px;right:12px;top:calc(var(--sat) + 10px);display:flex;gap:8px}
+.top .box{flex:1;display:flex;align-items:center;background:#fff;border-radius:14px;box-shadow:0 3px 14px rgba(0,0,0,.2);padding:0 6px 0 14px}
+.top input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:16px;padding:14px 0;background:none;color:inherit}
+.ib{width:46px;height:46px;border:0;border-radius:14px;background:#fff;box-shadow:0 3px 14px rgba(0,0,0,.2);font-size:20px;cursor:pointer;flex:none}
+.top .box .ib{box-shadow:none;width:40px;height:40px}
+.sheet{position:fixed;z-index:10;left:0;right:0;bottom:0;margin:0 auto;max-width:520px;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.2);padding:10px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:10px}
+.sheet:before{content:"";width:38px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 2px}
+.hint{color:var(--mute);margin:0}
+.pt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:2px solid var(--line);background:none;color:inherit;border-radius:12px;padding:11px 12px;font:inherit;cursor:pointer;min-height:48px}
+.pt.on{border-color:var(--y)}
+.pt i{width:12px;height:12px;border-radius:50%;border:3px solid var(--ink);flex:none}
+.pt i.a{background:var(--y)}.pt i.b{background:var(--ink)}
+.pt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tar button{border:2px solid var(--line);background:#fff;color:inherit;border-radius:12px;padding:10px 12px;text-align:left;font:inherit;cursor:pointer}
+.tar button.on{border-color:var(--y);background:#fff8dc}
+.tar strong{display:block;font-size:19px}.tar span{color:var(--mute);font-size:13px}
+.cta{border:0;border-radius:14px;background:var(--y);color:var(--ink);font:800 17px Onest,sans-serif;padding:16px;cursor:pointer}
+.ghost{border:2px solid var(--line);background:#fff;color:inherit;border-radius:14px;font:600 15px Onest,sans-serif;padding:12px;cursor:pointer}
+.drv{display:flex;gap:12px;align-items:center}
+.ava{width:48px;height:48px;border-radius:50%;background:var(--y);display:grid;place-items:center;font-size:24px;flex:none}
+.plate{display:inline-block;border:2px solid var(--ink);border-radius:6px;padding:0 6px;font-weight:800;letter-spacing:.04em}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--y)}
+.big{font-size:26px;font-weight:800}
+.row{display:flex;align-items:center;gap:12px}
+.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--y);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.toast{position:fixed;z-index:20;left:50%;top:calc(var(--sat) + 72px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:9px 14px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+.toast.on{opacity:1}
+.err{color:#b3261e}
+code{background:#eef3f6;padding:1px 5px;border-radius:5px}
+.src{font-size:12px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div id="m"></div>
+<div class="top">
+  <div class="box"><input id="q" enterkeyhint="search" placeholder="Откуда вас забрать?" autocomplete="off"><button class="ib" id="go" aria-label="Найти">🔍</button></div>
+  <button class="ib" id="loc" aria-label="Моё местоположение">📍</button>
+</div>
+<div class="toast" id="t"></div>
+<div class="sheet" id="p"></div>
+<script src="config.js"></script>
+<script>
+const {API_KEY='',GEO_KEY=''}=window.CONFIG||{};
+
+const CENTER=[49.4667,57.4167];
+const T=[{n:'Эконом',b:350,k:110,min:500},{n:'Комфорт',b:450,k:150,min:650}];
+const DR=[{n:'Ерлан',c:'Toyota Camry, белая',p:'123 ABC 04',r:'4,9'},{n:'Марат',c:'Hyundai Elantra, серая',p:'456 KZD 04',r:'4,8'},{n:'Айдос',c:'Kia Rio, синяя',p:'789 QWE 04',r:'4,7'}];
+const $=s=>document.querySelector(s);
+const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
+let map,A=null,B=null,mA,mB,line,car,route=[],dist=0,dur=0,tar=0,ph='pick',next='A',aA='',aB='',src='',busy=false,drv=DR[0],raf=0,tmr=0,calcId=0;
+const price=t=>Math.max(T[t].min,Math.round((T[t].b+dist*T[t].k)/50)*50);
+
+function toast(s){const e=$('#t');e.textContent=s;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)}
+
+const s=document.createElement('script');
+s.src='https://api-maps.yandex.ru/2.1/?apikey='+encodeURIComponent(API_KEY)+'&lang=ru_RU';
+s.onload=()=>ymaps.ready(init);
+s.onerror=()=>{$('#p').innerHTML='<b class="err">Карта не загрузилась</b><p class="hint">Проверьте интернет и ключ Яндекс Карт.</p>'};
+if(API_KEY)document.head.appendChild(s);
+else $('#p').innerHTML='<b class="err">Нужны ключи Яндекс Карт</b><p class="hint">Скопируйте <code>config.example.js</code> в <code>config.js</code> и вставьте свои ключи.</p>';
+
+function init(){
+  map=new ymaps.Map('m',{center:CENTER,zoom:14,controls:[]},{suppressMapOpenBlock:true});
+  map.controls.add('zoomControl',{position:{right:10,top:130}});
+  map.events.add('click',e=>setPoint(e.get('coords')));
+  $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur();search()}});
+  $('#go').onclick=search;
+  $('#loc').onclick=locate;
+  render();
+}
+
+/* геокодер: HTTP-ключ, запасной вариант встроенный */
+const GEO='https://geocode-maps.yandex.ru/1.x/?format=json&results=1&lang=ru_RU&apikey='+GEO_KEY+'&geocode=';
+const clean=t=>t.replace(/^Казахстан, /,'');
+const geo=async q=>{
+  try{
+    const g=Array.isArray(q)?q[1]+','+q[0]:q;
+    const j=await (await fetch(GEO+encodeURIComponent(g))).json();
+    const o=j.response.GeoObjectCollection.featureMember[0]?.GeoObject;
+    if(!o)return null;
+    const p=o.Point.pos.split(' ').map(Number);
+    return {c:[p[1],p[0]],a:clean(o.metaDataProperty.GeocoderMetaData.text)};
+  }catch(e){
+    try{
+      const r=await ymaps.geocode(q,{results:1}),o=r.geoObjects.get(0);
+      return o?{c:o.geometry.getCoordinates(),a:clean(o.getAddressLine())}:null;
+    }catch(e2){return null}
+  }
+};
+const addr=c=>geo(c).then(r=>r?r.a:'');
+
+/* маршрут по дорогам: Яндекс → OpenStreetMap (OSRM) → прямая */
+async function getRoute(a,b){
+  try{
+    const r=await Promise.race([ymaps.route([a,b]),new Promise((_,j)=>setTimeout(j,5000))]);
+    const pts=[];
+    r.getPaths().each(p=>p.getSegments().each(g=>pts.push(...g.geometry.getCoordinates())));
+    if(pts.length>1)return {pts,d:r.getLength()/1000,t:r.getTime()/60,s:'Яндекс'};
+  }catch(e){}
+  try{
+    const u=`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson`;
+    const j=await (await fetch(u)).json(),r=j.routes[0];
+    return {pts:r.geometry.coordinates.map(c=>[c[1],c[0]]),d:r.distance/1000,t:r.duration/60,s:'OpenStreetMap'};
+  }catch(e){}
+  const d=ymaps.coordSystem.geo.getDistance(a,b)/1000*1.3;
+  return {pts:[a,b],d,t:d*2,s:''};
+}
+
+function mk(c,preset,isA){
+  const m=new ymaps.Placemark(c,{},{preset,draggable:true});
+  map.geoObjects.add(m);
+  m.events.add('dragend',()=>{const x=m.geometry.getCoordinates();if(isA)A=x;else B=x;calc()});
+  return m;
+}
+function setPoint(c){
+  if(ph!=='pick')return;
+  if(next==='A'){
+    A=c;if(mA)mA.geometry.setCoordinates(c);else mA=mk(c,'islands#yellowCircleDotIcon',true);
+    next='B';
+  }else{
+    B=c;if(mB)mB.geometry.setCoordinates(c);else mB=mk(c,'islands#blackCircleDotIcon',false);
+  }
+  calc();
+}
+async function calc(){
+  const id=++calcId;
+  if(A)addr(A).then(a=>{if(id===calcId){aA=a;render()}});
+  if(!A||!B){render();return}
+  addr(B).then(a=>{if(id===calcId){aB=a;render()}});
+  busy=true;render();
+  const r=await getRoute(A,B);
+  if(id!==calcId)return;
+  busy=false;route=r.pts;dist=r.d;dur=Math.max(2,Math.round(r.t));src=r.s;
+  line&&map.geoObjects.remove(line);
+  line=new ymaps.Polyline(route,{},{strokeColor:'#1d6fe0',strokeWidth:6,strokeOpacity:.9});
+  map.geoObjects.add(line);
+  map.setBounds(line.geometry.getBounds(),{checkZoomRange:true,zoomMargin:[100,40,320,40]});
+  if(!src)toast('Дорожный маршрут не построился, цена примерная');
+  render();
+}
+async function search(){
+  const v=$('#q').value.trim();if(!v)return;
+  const r=await geo('Кандыагаш, '+v);
+  if(!r){toast('Адрес не найден');return}
+  $('#q').value='';setPoint(r.c);
+  if(!B||next==='B')map.setCenter(r.c,16);
+}
+function locate(){
+  if(!navigator.geolocation){toast('Геолокация недоступна');return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    const c=[p.coords.latitude,p.coords.longitude];
+    next='A';setPoint(c);map.setCenter(c,16);
+  },()=>toast('Не удалось определить место. Нужен https и разрешение.'),{enableHighAccuracy:true,timeout:8000});
+}
+
+/* демо-поездка */
+function move(path,ms,tick,done){
+  const t0=performance.now();
+  if(!car){
+    const L=ymaps.templateLayoutFactory.createClass('<div style="font-size:28px;line-height:1">🚕</div>');
+    car=new ymaps.Placemark(path[0],{},{iconLayout:'default#imageWithContent',iconImageHref:'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',iconImageSize:[28,28],iconImageOffset:[-14,-14],iconContentLayout:L});
+    map.geoObjects.add(car);
+  }
+  (function f(now){
+    const k=Math.min(1,(now-t0)/ms),x=k*(path.length-1),i=Math.floor(x),a=path[i],b=path[Math.min(i+1,path.length-1)],g=x-i;
+    car.geometry.setCoordinates([a[0]+(b[0]-a[0])*g,a[1]+(b[1]-a[1])*g]);
+    tick&&tick(k);
+    if(k<1)raf=requestAnimationFrame(f);else done&&done();
+  })(t0);
+}
+const prog=k=>{const b=$('#pg');if(b)b.style.width=k*100+'%'};
+function order(){
+  drv=DR[Math.floor(Math.random()*DR.length)];ph='search';render();
+  tmr=setTimeout(()=>{
+    ph='come';render();
+    move([[A[0]+0.005,A[1]-0.006],A],4500,prog,()=>{ph='ride';render();move(route,Math.max(6000,dist*2500),prog,()=>{ph='done';render()})});
+  },2200);
+}
+function cancel(){clearTimeout(tmr);cancelAnimationFrame(raf);car&&map.geoObjects.remove(car);car=null;ph='pick';render()}
+function reset(){cancel();calcId++;[mA,mB,line].forEach(x=>x&&map.geoObjects.remove(x));A=B=mA=mB=line=null;aA=aB='';next='A';busy=false;map.setCenter(CENTER,14);render()}
+function setT(t){tar=t;render()}
+function edit(w){next=w;render()}
+
+function drvCard(){return `<div class="drv"><div class="ava">🧔</div><div><b>${drv.n}</b> · ★ ${drv.r}<br><span class="hint">${drv.c}</span><br><span class="plate">${drv.p}</span></div></div>`}
+function render(){
+  if(!map)return;
+  const el=$('#p');
+  $('#q').placeholder=next==='A'?'Откуда вас забрать?':'Куда едем?';
+  if(ph==='pick'){
+    const rows=`<button class="pt ${next==='A'?'on':''}" onclick="edit('A')"><i class="a"></i><span>${A?(aA||'Точка отправления'):'Откуда: нажмите на карте'}</span></button>
+    <button class="pt ${next==='B'?'on':''}" onclick="edit('B')"><i class="b"></i><span>${B?(aB||'Точка назначения'):'Куда: нажмите на карте'}</span></button>`;
+    if(!A||!B)el.innerHTML=rows+`<p class="hint">Нажмите на карту или найдите адрес сверху. Маршрут по дорогам построится сам.</p>`+(A||B?'<button class="ghost" onclick="reset()">Сбросить</button>':'');
+    else if(busy)el.innerHTML=rows+'<div class="row"><div class="spin"></div><b>Строим маршрут по дорогам…</b></div>';
+    else el.innerHTML=rows+`<p class="hint">${dist.toFixed(1)} км · ~${dur} мин ${src?'<span class="src">· маршрут: '+src+'</span>':''}</p>
+      <div class="tar">${T.map((c,i)=>`<button class="${tar===i?'on':''}" onclick="setT(${i})"><strong>${fmt(price(i))}</strong>${c.n}<br><span>~${dur} мин в пути</span></button>`).join('')}</div>
+      <button class="cta" onclick="order()">Заказать такси</button><button class="ghost" onclick="reset()">Сбросить</button>`;
+  }else if(ph==='search')el.innerHTML=`<div class="row"><div class="spin"></div><b>Ищем водителя рядом…</b></div><p class="hint">${fmt(price(tar))} · ${T[tar].n}</p><button class="ghost" onclick="cancel()">Отменить заказ</button>`;
+  else if(ph==='come')el.innerHTML=`${drvCard()}<b>Водитель едет к вам</b><div class="bar"><i id="pg"></i></div><button class="ghost" onclick="cancel()">Отменить поездку</button>`;
+  else if(ph==='ride')el.innerHTML=`${drvCard()}<b>Едем к точке назначения</b><div class="bar"><i id="pg"></i></div><p class="hint">К оплате: ${fmt(price(tar))}</p>`;
+  else el.innerHTML=`<div class="big">Приехали</div><p class="hint">${aA||'Точка А'} → ${aB||'Точка Б'}<br>${dist.toFixed(1)} км · ${fmt(price(tar))}</p><button class="cta" onclick="reset()">Новая поездка</button>`;
+}
+</script>
+</body>
+</html>
