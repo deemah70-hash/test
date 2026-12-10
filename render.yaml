@@ -1,0 +1,18 @@
+# Описание сервиса для Render (New → Blueprint). Значения с sync: false Render спросит при создании.
+services:
+  - type: web
+    name: zhol-taxi
+    runtime: node
+    plan: free
+    buildCommand: echo "зависимостей нет"
+    startCommand: npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: YANDEX_API_KEY
+        sync: false
+      - key: YANDEX_GEO_KEY
+        sync: false
+      - key: DRIVER_INVITE
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
