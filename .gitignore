@@ -1,1 +1,4 @@
 passenger/config.js
+data.json
+data.json.tmp
+node_modules

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Жол — водитель</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12263a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap">
+<style>
+:root{--ink:#12263a;--mute:#5b6f80;--y:#ffc20e;--line:#d9e3ea;--bg:#eef3f6;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.4 Onest,system-ui,sans-serif;min-height:100vh}
+.wrap{max-width:520px;margin:0 auto;padding:calc(var(--sat) + 12px) 14px calc(var(--sab) + 24px);display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header h1{margin:0;font-size:20px;font-weight:800}
+.card{background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.hint{color:var(--mute);margin:0}
+input{font:inherit;font-size:16px;border:2px solid var(--line);border-radius:12px;padding:12px;width:100%;color:inherit;background:#fff}
+input:focus{outline:none;border-color:var(--y)}
+.cta{border:0;border-radius:14px;background:var(--y);color:var(--ink);font:800 17px Onest,sans-serif;padding:15px;cursor:pointer;text-align:center;text-decoration:none;display:block}
+.cta:disabled{opacity:.45}
+.ghost{border:2px solid var(--line);background:#fff;color:inherit;border-radius:14px;font:600 15px Onest,sans-serif;padding:12px;cursor:pointer;text-align:center;text-decoration:none;display:block}
+.link{background:none;border:0;color:var(--mute);font:inherit;text-decoration:underline;cursor:pointer;padding:4px}
+.sw{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.sw i{width:50px;height:30px;border-radius:15px;background:var(--line);position:relative;transition:.2s}
+.sw i:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
+.sw.on i{background:#2e9e5b}.sw.on i:after{left:23px}
+.price{font-size:22px;font-weight:800}
+.pt{display:flex;gap:10px;align-items:flex-start}
+.pt i{width:12px;height:12px;border-radius:50%;border:3px solid var(--ink);margin-top:5px;flex:none}
+.pt i.a{background:var(--y)}.pt i.b{background:var(--ink)}
+.st{display:inline-block;background:#fff8dc;border:2px solid var(--y);border-radius:10px;padding:2px 10px;font-weight:600;align-self:flex-start}
+.err{color:#b3261e;margin:0}
+.toast{position:fixed;left:50%;bottom:calc(var(--sab) + 20px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:9px 14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="toast" id="t"></div>
+<script>
+const $=s=>document.querySelector(s);
+const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tok=localStorage.dtok||'',online=localStorage.donline==='1',reg=false,S=null,myLoc=null,poll=0,watch=null,lastSend=0,authErr='',known=new Set();
+
+function toast(s){const e=$('#t');e.textContent=s;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)}
+async function api(p,body){
+  const r=await fetch(p,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&tok&&!p.includes('/drivers/')){logout(true);throw new Error('Войдите снова')}
+  if(!r.ok)throw new Error(j.error||'Ошибка сервера');
+  return j;
+}
+
+/* ---------- вход ---------- */
+function authView(){
+  $('#app').innerHTML=`<header><h1>Жол · водитель</h1></header>
+  <div class="card">
+    ${reg?'<input id="name" placeholder="Имя" autocomplete="name"><input id="car" placeholder="Машина (марка, цвет)"><input id="plate" placeholder="Госномер" autocapitalize="characters">':''}
+    <input id="phone" type="tel" placeholder="Телефон" autocomplete="tel">
+    <input id="pin" type="password" inputmode="numeric" placeholder="PIN (4–6 цифр)" autocomplete="${reg?'new-password':'current-password'}">
+    ${reg?'<input id="invite" placeholder="Код приглашения (выдаёт диспетчер)">':''}
+    ${authErr?`<p class="err">${esc(authErr)}</p>`:''}
+    <button class="cta" onclick="doAuth()">${reg?'Зарегистрироваться':'Войти'}</button>
+    <button class="link" onclick="reg=!reg;authErr='';authView()">${reg?'У меня уже есть аккаунт':'Я новый водитель'}</button>
+  </div>`;
+}
+async function doAuth(){
+  const v=id=>($('#'+id)||{}).value||'';
+  const b={phone:v('phone').trim(),pin:v('pin').trim()};
+  if(reg)Object.assign(b,{name:v('name'),car:v('car'),plate:v('plate'),invite:v('invite')});
+  try{
+    const r=await api(reg?'/api/drivers/register':'/api/drivers/login',b);
+    tok=r.token;localStorage.dtok=tok;authErr='';start();
+  }catch(e){authErr=e.message;authView()}
+}
+function logout(silent){
+  if(!silent&&tok)fetch('/api/driver/logout',{method:'POST',headers:{Authorization:'Bearer '+tok}}).catch(()=>{});
+  tok='';localStorage.removeItem('dtok');stop();S=null;authView();
+}
+
+/* ---------- работа ---------- */
+function start(){
+  clearInterval(poll);poll=setInterval(tick,3000);tick();
+  if(online)startGeo();
+}
+function stop(){clearInterval(poll);poll=0;stopGeo()}
+function startGeo(){
+  if(!navigator.geolocation||watch!==null)return;
+  watch=navigator.geolocation.watchPosition(p=>{
+    myLoc={lat:p.coords.latitude,lng:p.coords.longitude};
+    if(Date.now()-lastSend>4000){lastSend=Date.now();api('/api/driver/location',myLoc).catch(()=>{})}
+  },()=>toast('Нет доступа к геопозиции. Нужен https и разрешение.'),{enableHighAccuracy:true,maximumAge:3000});
+}
+function stopGeo(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}}
+function toggle(){
+  online=!online;localStorage.donline=online?'1':'0';
+  online?startGeo():stopGeo();
+  render();tick();
+}
+async function tick(){
+  if(!tok)return;
+  try{
+    const s=await api('/api/driver/state'+(online?'?online=1':''));
+    const ids=s.orders.map(o=>o.id);
+    if(online&&ids.some(i=>!known.has(i))){navigator.vibrate&&navigator.vibrate(250)}
+    known=new Set(ids);S=s;render();
+  }catch(e){if(!S)render()}
+}
+const km=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const ya=(a,b)=>`https://yandex.kz/maps/?rtext=${a?a.lat+','+a.lng:''}~${b.lat},${b.lng}&rtt=auto`;
+const LBL={accepted:'Едете к пассажиру',arrived:'Ждёте пассажира',riding:'В поездке'};
+const NEXT={accepted:['arrived','Я на месте'],arrived:['riding','Начать поездку'],riding:['done','Завершить поездку']};
+
+function pts(o){return `<div class="pt"><i class="a"></i><div>${esc(o.from.address)||'Точка отправления'}</div></div><div class="pt"><i class="b"></i><div>${esc(o.to.address)||'Точка назначения'}</div></div>`}
+function render(){
+  if(!tok){authView();return}
+  if(!S){$('#app').innerHTML='<p class="hint">Загрузка…</p>';return}
+  let h=`<header><h1>${esc(S.me.name)}</h1><label class="sw ${online?'on':''}" onclick="toggle()"><span>${online?'На линии':'Офлайн'}</span><i></i></label></header>`;
+  if(S.active){
+    const o=S.active,nx=NEXT[o.status];
+    h+=`<div class="card"><span class="st">${LBL[o.status]}</span>${pts(o)}
+      <div class="price">${fmt(o.price)} <span class="hint" style="font-size:14px;font-weight:400">· ${o.dist.toFixed(1)} км</span></div>
+      <a class="ghost" href="tel:${esc(o.phone)}">Позвонить пассажиру: ${esc(o.phone)}</a>
+      <a class="ghost" target="_blank" rel="noopener" href="${ya(o.status==='riding'?null:myLoc,o.status==='riding'?o.to:o.from)}">Открыть маршрут в Яндекс Картах</a>
+      <button class="cta" onclick="step('${o.id}','${nx[0]}')">${nx[1]}</button>
+      ${o.status!=='riding'?`<button class="link" onclick="release('${o.id}')">Отказаться от заказа</button>`:''}
+    </div>`;
+  }else if(!online){
+    h+='<div class="card"><b>Вы не на линии</b><p class="hint">Включите переключатель справа вверху, чтобы получать заказы. Телефон должен разрешить доступ к геопозиции, иначе пассажир не увидит вашу машину.</p></div>';
+  }else if(!S.orders.length){
+    h+='<div class="card"><b>Ждём заказы…</b><p class="hint">Новые заказы появятся здесь сами.</p></div>';
+  }else{
+    h+=S.orders.map(o=>{
+      const d=myLoc?`<span class="hint">до пассажира ${km(myLoc,o.from).toFixed(1)} км</span>`:'';
+      return `<div class="card">${pts(o)}<div class="price">${fmt(o.price)} <span class="hint" style="font-size:14px;font-weight:400">· ${o.dist.toFixed(1)} км · ~${o.dur} мин</span></div>${d}<button class="cta" onclick="accept('${o.id}')">Принять</button></div>`;
+    }).join('');
+  }
+  h+=`<button class="link" onclick="logout()">Выйти</button>`;
+  $('#app').innerHTML=h;
+}
+async function accept(id){try{await api(`/api/driver/orders/${id}/accept`,{});toast('Заказ ваш');tick()}catch(e){toast(e.message);tick()}}
+async function step(id,s){try{await api(`/api/driver/orders/${id}/status`,{status:s});if(s==='done')toast('Поездка завершена');tick()}catch(e){toast(e.message)}}
+async function release(id){if(!confirm('Отказаться от заказа? Он вернётся в общий список.'))return;try{await api(`/api/driver/orders/${id}/release`,{});tick()}catch(e){toast(e.message)}}
+
+if(tok)start();else authView();
+</script>
+</body>
+</html>

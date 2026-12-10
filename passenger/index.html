@@ -48,6 +48,7 @@ html,body{height:100%;margin:0;overflow:hidden;font:400 15px/1.4 Onest,system-ui
 .err{color:#b3261e}
 code{background:#eef3f6;padding:1px 5px;border-radius:5px}
 .src{font-size:12px;color:var(--mute)}
+.phone{font:inherit;font-size:16px;border:2px solid var(--line);border-radius:12px;padding:12px;width:100%}
 </style>
 </head>
 <body>
@@ -58,16 +59,15 @@ code{background:#eef3f6;padding:1px 5px;border-radius:5px}
 </div>
 <div class="toast" id="t"></div>
 <div class="sheet" id="p"></div>
-<script src="config.js"></script>
+<script src="/config.js"></script>
 <script>
 const {API_KEY='',GEO_KEY=''}=window.CONFIG||{};
 
 const CENTER=[49.4667,57.4167];
 const T=[{n:'Эконом',b:350,k:110,min:500},{n:'Комфорт',b:450,k:150,min:650}];
-const DR=[{n:'Ерлан',c:'Toyota Camry, белая',p:'123 ABC 04',r:'4,9'},{n:'Марат',c:'Hyundai Elantra, серая',p:'456 KZD 04',r:'4,8'},{n:'Айдос',c:'Kia Rio, синяя',p:'789 QWE 04',r:'4,7'}];
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
-let map,A=null,B=null,mA,mB,line,car,route=[],dist=0,dur=0,tar=0,ph='pick',next='A',aA='',aB='',src='',busy=false,drv=DR[0],raf=0,tmr=0,calcId=0;
+let map,A=null,B=null,mA,mB,line,car,route=[],dist=0,dur=0,tar=0,ph='pick',next='A',aA='',aB='',src='',busy=false,raf=0,tmr=0,calcId=0;
 const price=t=>Math.max(T[t].min,Math.round((T[t].b+dist*T[t].k)/50)*50);
 
 function toast(s){const e=$('#t');e.textContent=s;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)}
@@ -173,51 +173,82 @@ function locate(){
   },()=>toast('Не удалось определить место. Нужен https и разрешение.'),{enableHighAccuracy:true,timeout:8000});
 }
 
-/* демо-поездка */
-function move(path,ms,tick,done){
-  const t0=performance.now();
-  if(!car){
-    const L=ymaps.templateLayoutFactory.createClass('<div style="font-size:28px;line-height:1">🚕</div>');
-    car=new ymaps.Placemark(path[0],{},{iconLayout:'default#imageWithContent',iconImageHref:'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',iconImageSize:[28,28],iconImageOffset:[-14,-14],iconContentLayout:L});
-    map.geoObjects.add(car);
-  }
-  (function f(now){
-    const k=Math.min(1,(now-t0)/ms),x=k*(path.length-1),i=Math.floor(x),a=path[i],b=path[Math.min(i+1,path.length-1)],g=x-i;
-    car.geometry.setCoordinates([a[0]+(b[0]-a[0])*g,a[1]+(b[1]-a[1])*g]);
-    tick&&tick(k);
-    if(k<1)raf=requestAnimationFrame(f);else done&&done();
-  })(t0);
+/* заказ через сервер */
+const API=(window.CONFIG&&window.CONFIG.API_URL)||'';
+let oid=null,poll=0,order=null,lastStatus='';
+async function api(p,body){
+  const r=await fetch(API+p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||'Ошибка сервера');
+  return j;
 }
-const prog=k=>{const b=$('#pg');if(b)b.style.width=k*100+'%'};
-function order(){
-  drv=DR[Math.floor(Math.random()*DR.length)];ph='search';render();
-  tmr=setTimeout(()=>{
-    ph='come';render();
-    move([[A[0]+0.005,A[1]-0.006],A],4500,prog,()=>{ph='ride';render();move(route,Math.max(6000,dist*2500),prog,()=>{ph='done';render()})});
-  },2200);
+function setCar(l){
+  if(!l){if(car){map.geoObjects.remove(car);car=null}return}
+  const c=[l.lat,l.lng];
+  if(car){car.geometry.setCoordinates(c);return}
+  const L=ymaps.templateLayoutFactory.createClass('<div style="font-size:28px;line-height:1">🚕</div>');
+  car=new ymaps.Placemark(c,{},{iconLayout:'default#imageWithContent',iconImageHref:'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',iconImageSize:[28,28],iconImageOffset:[-14,-14],iconContentLayout:L});
+  map.geoObjects.add(car);
 }
-function cancel(){clearTimeout(tmr);cancelAnimationFrame(raf);car&&map.geoObjects.remove(car);car=null;ph='pick';render()}
-function reset(){cancel();calcId++;[mA,mB,line].forEach(x=>x&&map.geoObjects.remove(x));A=B=mA=mB=line=null;aA=aB='';next='A';busy=false;map.setCenter(CENTER,14);render()}
+async function orderTaxi(){
+  const phone=(($('#phone')||{}).value||localStorage.phone||'').trim();
+  if(!/^\+?[\d\s()-]{7,18}$/.test(phone)){toast('Укажите телефон, чтобы водитель мог позвонить');return}
+  localStorage.phone=phone;
+  try{
+    const o=await api('/api/orders',{phone,tariff:tar,dist,dur,from:{lat:A[0],lng:A[1],address:aA},to:{lat:B[0],lng:B[1],address:aB}});
+    oid=o.id;order=o;lastStatus='searching';ph='search';noDrivers=o.driversOnline===0;render();startPoll();
+  }catch(e){toast(e.message)}
+}
+let noDrivers=false;
+function startPoll(){clearInterval(poll);poll=setInterval(tick,2000)}
+function stopPoll(){clearInterval(poll);poll=0}
+const PH={searching:'search',accepted:'come',arrived:'come',riding:'ride',done:'done'};
+async function tick(){
+  if(!oid)return;
+  try{
+    const o=await api('/api/orders/'+oid);order=o;
+    if(o.status==='cancelled'||o.status==='expired'){
+      stopPoll();setCar(null);oid=null;order=null;ph='pick';render();
+      toast(o.status==='expired'?'Водитель не нашёлся. Попробуйте ещё раз':'Заказ отменён');return;
+    }
+    setCar(o.driver&&o.driver.loc);
+    if(o.status!==lastStatus){lastStatus=o.status;ph=PH[o.status];if(o.status==='done')stopPoll();render()}
+  }catch(e){}
+}
+async function cancel(){
+  const id=oid;stopPoll();setCar(null);oid=null;order=null;if(ph!=='done')ph='pick';render();
+  if(id&&ph==='pick')try{await api('/api/orders/'+id+'/cancel',{})}catch(e){}
+}
+function reset(){
+  stopPoll();setCar(null);oid=null;order=null;ph='pick';calcId++;
+  [mA,mB,line].forEach(x=>x&&map.geoObjects.remove(x));
+  A=B=mA=mB=line=null;aA=aB='';next='A';busy=false;map.setCenter(CENTER,14);render();
+}
 function setT(t){tar=t;render()}
 function edit(w){next=w;render()}
 
-function drvCard(){return `<div class="drv"><div class="ava">🧔</div><div><b>${drv.n}</b> · ★ ${drv.r}<br><span class="hint">${drv.c}</span><br><span class="plate">${drv.p}</span></div></div>`}
+function drvCard(){
+  const d=order&&order.driver;if(!d)return '';
+  return `<div class="drv"><div class="ava">🧔</div><div><b>${esc(d.name)}</b><br><span class="hint">${esc(d.car)}</span><br><span class="plate">${esc(d.plate)}</span></div></div><a class="ghost" href="tel:${esc(d.phone)}" style="text-align:center;text-decoration:none">Позвонить водителю</a>`;
+}
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function render(){
   if(!map)return;
   const el=$('#p');
   $('#q').placeholder=next==='A'?'Откуда вас забрать?':'Куда едем?';
   if(ph==='pick'){
-    const rows=`<button class="pt ${next==='A'?'on':''}" onclick="edit('A')"><i class="a"></i><span>${A?(aA||'Точка отправления'):'Откуда: нажмите на карте'}</span></button>
-    <button class="pt ${next==='B'?'on':''}" onclick="edit('B')"><i class="b"></i><span>${B?(aB||'Точка назначения'):'Куда: нажмите на карте'}</span></button>`;
+    const rows=`<button class="pt ${next==='A'?'on':''}" onclick="edit('A')"><i class="a"></i><span>${A?esc(aA||'Точка отправления'):'Откуда: нажмите на карте'}</span></button>
+    <button class="pt ${next==='B'?'on':''}" onclick="edit('B')"><i class="b"></i><span>${B?esc(aB||'Точка назначения'):'Куда: нажмите на карте'}</span></button>`;
     if(!A||!B)el.innerHTML=rows+`<p class="hint">Нажмите на карту или найдите адрес сверху. Маршрут по дорогам построится сам.</p>`+(A||B?'<button class="ghost" onclick="reset()">Сбросить</button>':'');
     else if(busy)el.innerHTML=rows+'<div class="row"><div class="spin"></div><b>Строим маршрут по дорогам…</b></div>';
     else el.innerHTML=rows+`<p class="hint">${dist.toFixed(1)} км · ~${dur} мин ${src?'<span class="src">· маршрут: '+src+'</span>':''}</p>
       <div class="tar">${T.map((c,i)=>`<button class="${tar===i?'on':''}" onclick="setT(${i})"><strong>${fmt(price(i))}</strong>${c.n}<br><span>~${dur} мин в пути</span></button>`).join('')}</div>
-      <button class="cta" onclick="order()">Заказать такси</button><button class="ghost" onclick="reset()">Сбросить</button>`;
-  }else if(ph==='search')el.innerHTML=`<div class="row"><div class="spin"></div><b>Ищем водителя рядом…</b></div><p class="hint">${fmt(price(tar))} · ${T[tar].n}</p><button class="ghost" onclick="cancel()">Отменить заказ</button>`;
-  else if(ph==='come')el.innerHTML=`${drvCard()}<b>Водитель едет к вам</b><div class="bar"><i id="pg"></i></div><button class="ghost" onclick="cancel()">Отменить поездку</button>`;
-  else if(ph==='ride')el.innerHTML=`${drvCard()}<b>Едем к точке назначения</b><div class="bar"><i id="pg"></i></div><p class="hint">К оплате: ${fmt(price(tar))}</p>`;
-  else el.innerHTML=`<div class="big">Приехали</div><p class="hint">${aA||'Точка А'} → ${aB||'Точка Б'}<br>${dist.toFixed(1)} км · ${fmt(price(tar))}</p><button class="cta" onclick="reset()">Новая поездка</button>`;
+      <input id="phone" class="phone" type="tel" inputmode="tel" placeholder="Ваш телефон" value="${esc(localStorage.phone||'')}" autocomplete="tel">
+      <button class="cta" onclick="orderTaxi()">Заказать такси</button><button class="ghost" onclick="reset()">Сбросить</button>`;
+  }else if(ph==='search')el.innerHTML=`<div class="row"><div class="spin"></div><b>Ищем водителя…</b></div><p class="hint">${fmt(order.price)} · ${T[order.tariff].n}${noDrivers?'<br>Сейчас нет водителей на линии, заказ будет ждать до 15 минут.':''}</p><button class="ghost" onclick="cancel()">Отменить заказ</button>`;
+  else if(ph==='come')el.innerHTML=`${drvCard()}<b>${order.status==='arrived'?'Водитель на месте, выходите':'Водитель едет к вам'}</b><button class="ghost" onclick="cancel()">Отменить поездку</button>`;
+  else if(ph==='ride')el.innerHTML=`${drvCard()}<b>Едем к точке назначения</b><p class="hint">К оплате: ${fmt(order.price)}, водителю наличными или переводом.</p>`;
+  else el.innerHTML=`<div class="big">Приехали</div><p class="hint">${esc(aA||'Точка А')} → ${esc(aB||'Точка Б')}<br>${order.dist.toFixed(1)} км · ${fmt(order.price)}</p><button class="cta" onclick="reset()">Новая поездка</button>`;
 }
 </script>
 </body>
