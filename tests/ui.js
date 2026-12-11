@@ -1,12 +1,12 @@
 'use strict';
-// Проверка экранов: пассажир, водитель и диспетчер открываются в jsdom и проходят заказ целиком через настоящий сервер.
+// Проверка экранов: пассажир и водитель открываются в jsdom и проходят заказ целиком через настоящий сервер.
 // Карта Яндекса заменена заглушкой, внешних запросов нет.
 const { spawn } = require('child_process'), assert = require('assert'), os = require('os'), path = require('path'), fs = require('fs');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const PORT = 4100 + Math.floor(Math.random() * 300), BASE = 'http://127.0.0.1:' + PORT;
 const DATA = path.join(os.tmpdir(), 'zhol-ui-' + process.pid + '.json');
 for (const f of [DATA, DATA + '.tmp']) try { fs.unlinkSync(f); } catch (e) { }
-const srv = spawn('node', [path.join(__dirname, '..', 'server', 'server.js')], { env: Object.assign({}, process.env, { PORT, DATA_FILE: DATA, ADMIN_TOKEN: 'adm' }), stdio: 'inherit' });
+const srv = spawn('node', [path.join(__dirname, '..', 'server', 'server.js')], { env: Object.assign({}, process.env, { PORT, DATA_FILE: DATA }), stdio: 'inherit' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const errors = [], windows = [];
 async function waitFor(fn, what) { for (let i = 0; i < 80; i++) { try { const v = fn(); if (v) return v; } catch (e) { } await sleep(50); } throw new Error('не дождались: ' + what); }
@@ -90,15 +90,9 @@ const stubYmaps = w => {
     await drv.eval('tick()');
     await waitFor(() => /1\s*поездок|1<\/b><span>поездок/.test(drv.document.querySelector('#app').innerHTML) || /★ 5/.test(text(drv, '#app')), 'статистика и оценка у водителя');
 
-    // диспетчер
-    const adm = await open('admin/index.html', w => w.sessionStorage.setItem('atok', 'adm'));
-    await waitFor(() => /сумма поездок/.test(text(adm, '#app')), 'сводка диспетчера');
-    adm.eval("setTab('drivers')");
-    assert.ok(/Ерлан/.test(text(adm, '#app')) && /★ 5/.test(text(adm, '#app')), 'водитель и оценка в панели');
-    adm.eval("setTab('history')");
-    assert.ok(/Завершён/.test(text(adm, '#app')), 'история заказов');
-    const bad = await open('admin/index.html', w => w.sessionStorage.setItem('atok', 'wrong'));
-    await waitFor(() => /Неверный токен/.test(text(bad, '#app')), 'неверный токен');
+    // диспетчера нет
+    assert.strictEqual((await fetch(BASE + '/admin/')).status, 404, 'страницы диспетчера нет');
+    assert.strictEqual((await fetch(BASE + '/api/admin/overview')).status, 404, 'API диспетчера нет');
 
     assert.deepStrictEqual(errors, [], 'ошибки в браузерных скриптах: ' + errors.join('; '));
     console.log('Экраны: проверки пройдены');

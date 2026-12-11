@@ -2,10 +2,10 @@
   "name": "zhol-taxi",
   "version": "0.3.0",
   "private": true,
-  "description": "Такси для Кандыагаша: сервер, приложения пассажира и водителя, панель диспетчера",
+  "description": "Такси для Кандыагаша: сервер, приложения пассажира и водителя",
   "scripts": {
     "start": "node server/server.js",
-    "test": "node tests/e2e.js && node tests/admin.js && node tests/ui.js && node tests/storage.js"
+    "test": "node tests/e2e.js && node tests/auto.js && node tests/ui.js && node tests/storage.js"
   },
   "engines": {
     "node": ">=18"

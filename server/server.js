@@ -7,7 +7,14 @@ const { fileStore, pgStore } = require('./storage');
 const PORT = +process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data.json');
 const INVITE = process.env.DRIVER_INVITE || '';              // код приглашения для водителей (если задан)
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';           // пароль панели диспетчера (если не задан, панель выключена)
+const ORDERS_PER_MIN = +process.env.ORDERS_PER_MIN || 10;
+const REGS_PER_10MIN = +process.env.REGS_PER_10MIN || 5;      // лимит регистраций водителей с одного адреса     // лимит заказов с одного адреса в минуту
+// Автоматика вместо диспетчера (значения можно менять переменными окружения, в тестах они сокращены)
+const T_SILENT = +process.env.T_SILENT_MS || 5 * 60000;        // водитель с заказом молчит дольше: заказ возвращается в поиск
+const T_WAIT = +process.env.T_WAIT_MS || 15 * 60000;           // водитель ждёт пассажира дольше: заказ отменяется
+const T_RIDE_SILENT = +process.env.T_RIDE_SILENT_MS || 60 * 60000; // водитель в поездке пропал: поездка закрывается
+const SWEEP_MS = +process.env.SWEEP_MS || 30000;               // как часто проверять зависшие заказы
+const MIN_RATED = 10, MIN_AVG = 3.5, FREEZE_DAYS = 7;          // заморозка водителя по оценкам
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';          // брать IP из X-Forwarded-For (за прокси хостинга)
 const TZ = +(process.env.TZ_OFFSET_HOURS || 5);              // часовой пояс для «сегодня» (Актобе: +5)
 const CITY = { lat: 49.4667, lng: 57.4167, radiusKm: 150 };
@@ -65,6 +72,7 @@ function point(p) {
   const q = { lat: p.lat, lng: p.lng };
   return haversine(q, CITY) > CITY.radiusKm ? null : q;
 }
+const frozen = d => !!(d.frozenUntil && d.frozenUntil > Date.now());
 const dayStart = () => { const n = Date.now() + TZ * 3600000; return n - (n % 86400000) - TZ * 3600000; };
 
 /* ---------- представления ---------- */
@@ -93,11 +101,11 @@ function statsOf(d) {
   }
   return { today: t, week: w, rating: ratingOf(d) };
 }
-const driversOnline = () => Object.values(db.drivers).filter(d => d.seen && Date.now() - d.seen < 30000 && !d.blocked).length;
+const driversOnline = () => Object.values(db.drivers).filter(d => d.seen && Date.now() - d.seen < 30000 && !frozen(d)).length;
 
-/* ---------- действия над заказами (общие для приложения, бота и диспетчера) ---------- */
+/* ---------- действия над заказами (общие для всех действий водителя и пассажира) ---------- */
 function acceptOrder(d, o) {
-  if (d.blocked) return { code: 403, error: 'Аккаунт заблокирован' };
+  if (frozen(d)) return { code: 403, error: 'Аккаунт заморожен' };
   if (activeOf(d)) return { code: 409, error: 'Сначала завершите текущий заказ' };
   if (o.status !== 'searching') return { code: 409, error: 'Заказ уже занят или отменён' };
   o.status = 'accepted'; o.driverId = d.id; o.updated = Date.now(); save();
@@ -120,24 +128,33 @@ function cancelOrder(o) {
   o.status = 'cancelled'; o.updated = Date.now(); save();
   return { order: o };
 }
-function assignOrder(o, d) {
-  if (d.blocked) return { code: 409, error: 'Водитель заблокирован' };
-  if (activeOf(d) && activeOf(d).id !== o.id) return { code: 409, error: 'У водителя уже есть заказ' };
-  if (!['searching', 'accepted', 'arrived'].includes(o.status)) return { code: 409, error: 'Заказ нельзя назначить' };
-  o.status = 'accepted'; o.driverId = d.id; o.updated = Date.now(); save();
-  return { order: o };
+/* ---------- автоматика вместо диспетчера ---------- */
+const silentFor = d => Date.now() - Math.max(d.ping || 0, d.seen || 0, (d.loc && d.loc.t) || 0);
+function freezeIfBad(d) {      // после MIN_RATED новых оценок со средней ниже MIN_AVG водитель замораживается на неделю
+  const rated = Object.values(db.orders).filter(o => o.driverId === d.id && o.rating && (o.ratedAt || 0) > (d.freezeAt || 0))
+    .sort((a, b) => b.ratedAt - a.ratedAt).slice(0, MIN_RATED);
+  if (rated.length < MIN_RATED || rated.reduce((x, o) => x + o.rating, 0) / rated.length >= MIN_AVG) return;
+  d.frozenUntil = Date.now() + FREEZE_DAYS * 86400000; d.freezeAt = Date.now();
+  for (const [h, id] of Object.entries(db.sessions)) if (id === d.id) delete db.sessions[h];
+  save();
 }
-
-/* ---------- обычная уборка ---------- */
-setInterval(() => {
+function sweep() {
   const now = Date.now();
   for (const o of Object.values(db.orders)) {
-    const age = now - o.created;
-    if ((o.status === 'searching' && age > 15 * 60000) || (ACTIVE.includes(o.status) && age > 6 * 3600000)) {
-      o.status = 'expired'; save();
-    } else if (!ACTIVE.includes(o.status) && age > 30 * 86400000) { delete db.orders[o.id]; save(); }
+    const age = now - o.created, d = o.driverId && db.drivers[o.driverId];
+    if (o.status === 'searching' && age > 15 * 60000) { o.status = 'expired'; save(); }
+    else if ((o.status === 'accepted' || o.status === 'arrived') && (!d || silentFor(d) > T_SILENT)) {
+      if ((o.reassigned || 0) >= 2) o.status = 'expired';
+      else { o.status = 'searching'; o.driverId = null; o.reassigned = (o.reassigned || 0) + 1; }
+      o.updated = now; save();
+    }
+    else if (o.status === 'arrived' && now - (o.updated || o.created) > T_WAIT) { o.status = 'cancelled'; o.updated = now; save(); }
+    else if (o.status === 'riding' && (!d || silentFor(d) > T_RIDE_SILENT)) { o.status = 'done'; o.updated = now; save(); }
+    else if (ACTIVE.includes(o.status) && age > 6 * 3600000) { o.status = 'expired'; save(); }
+    else if (!ACTIVE.includes(o.status) && age > 30 * 86400000) { delete db.orders[o.id]; save(); }
   }
-}, 30000).unref();
+}
+setInterval(sweep, SWEEP_MS).unref();
 
 /* ---------- http ---------- */
 const send = (res, code, obj) => {
@@ -156,29 +173,9 @@ function authDriver(req) {
   const m = /^Bearer ([a-f0-9]{48})$/.exec(req.headers.authorization || '');
   const id = m && db.sessions[sha(m[1])];
   const d = id && db.drivers[id];
-  return d && !d.blocked ? d : null;
-}
-function isAdmin(req) {
-  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-  return !!(ADMIN_TOKEN && m && crypto.timingSafeEqual(crypto.createHash('sha256').update(m[1]).digest(), crypto.createHash('sha256').update(ADMIN_TOKEN).digest()));
-}
-function overview() {
-  const t0 = dayStart(), all = Object.values(db.orders), today = all.filter(o => o.created >= t0), done = today.filter(o => o.status === 'done');
-  const drivers = Object.values(db.drivers).map(d => ({
-    id: d.id, name: d.name, phone: d.phone, car: d.car, plate: d.plate, online: !!(d.seen && Date.now() - d.seen < 30000),
-    blocked: !!d.blocked, busy: !!activeOf(d), rating: ratingOf(d), doneTotal: all.filter(o => o.driverId === d.id && o.status === 'done').length
-  }));
-  const view = o => { const d = o.driverId && db.drivers[o.driverId]; return { id: o.id, status: o.status, price: o.price, dist: o.dist, created: o.created, phone: o.phone, from: o.from.address, to: o.to.address, driver: d ? d.name : null }; };
-  const act = all.filter(o => ACTIVE.includes(o.status));
-  return {
-    stats: {
-      today: today.length, done: done.length, cancelled: today.filter(o => o.status === 'cancelled' || o.status === 'expired').length,
-      active: act.length, revenue: done.reduce((s, o) => s + o.price, 0), driversOnline: drivers.filter(d => d.online && !d.blocked).length, driversTotal: drivers.length
-    },
-    active: act.sort((a, b) => a.created - b.created).map(view),
-    recent: [...all].sort((a, b) => b.created - a.created).slice(0, 50).map(view),
-    drivers
-  };
+  if (!d || frozen(d)) return null;
+  d.ping = Date.now();
+  return d;
 }
 const issueToken = d => { const token = crypto.randomBytes(24).toString('hex'); db.sessions[sha(token)] = d.id; save(); return token; };
 
@@ -186,11 +183,12 @@ async function api(req, res, p, q) {
   const ip = ipOf(req), M = req.method;
   let m;
 
+  if (M === 'GET' && p === '/api/info') return send(res, 200, { inviteRequired: !!INVITE });
   if (M === 'GET' && p === '/api/status') return send(res, 200, { driversOnline: driversOnline() });
 
   /* --- пассажир --- */
   if (M === 'POST' && p === '/api/orders') {
-    if (limited('ord:' + ip, 10, 60000)) return fail(res, 429, 'Слишком много заказов, подождите минуту');
+    if (limited('ord:' + ip, ORDERS_PER_MIN, 60000)) return fail(res, 429, 'Слишком много заказов, подождите минуту');
     const b = await readBody(req);
     const phone = str(b.phone, 20);
     if (!PHONE.test(phone)) return fail(res, 400, 'Укажите телефон');
@@ -225,7 +223,9 @@ async function api(req, res, p, q) {
       if (!Number.isInteger(b.stars) || b.stars < 1 || b.stars > 5) return fail(res, 400, 'Оценка от 1 до 5');
       if (o.status !== 'done') return fail(res, 409, 'Оценить можно только завершённую поездку');
       if (o.rating) return fail(res, 409, 'Вы уже оценили эту поездку');
-      o.rating = b.stars; save(); return send(res, 200, forPassenger(o));
+      o.rating = b.stars; o.ratedAt = Date.now(); save();
+      if (o.driverId && db.drivers[o.driverId]) freezeIfBad(db.drivers[o.driverId]);
+      return send(res, 200, forPassenger(o));
     }
     if (M === 'POST' && m[2] === 'raise') {
       const b = await readBody(req);
@@ -240,7 +240,7 @@ async function api(req, res, p, q) {
 
   /* --- водитель: вход --- */
   if (M === 'POST' && p === '/api/drivers/register') {
-    if (limited('reg:' + ip, 5, 600000)) return fail(res, 429, 'Слишком много попыток');
+    if (limited('reg:' + ip, REGS_PER_10MIN, 600000)) return fail(res, 429, 'Слишком много попыток');
     const b = await readBody(req);
     if (INVITE && b.invite !== INVITE) return fail(res, 403, 'Неверный код приглашения');
     const phone = str(b.phone, 20), name = str(b.name, 40), car = str(b.car, 60), plate = str(b.plate, 15).toUpperCase(), pin = str(b.pin, 8);
@@ -249,7 +249,7 @@ async function api(req, res, p, q) {
     const pn = normPhone(phone);
     if (Object.values(db.drivers).some(d => d.phoneN === pn)) return fail(res, 409, 'Этот телефон уже зарегистрирован');
     const salt = crypto.randomBytes(16).toString('hex');
-    const d = { id: rid(), name, phone, phoneN: pn, car, plate, salt, pin: hashPin(pin, salt), loc: null, seen: 0, blocked: false };
+    const d = { id: rid(), name, phone, phoneN: pn, car, plate, salt, pin: hashPin(pin, salt), loc: null, seen: 0, ping: 0, frozenUntil: 0, freezeAt: 0 };
     db.drivers[d.id] = d;
     return send(res, 201, { token: issueToken(d), name: d.name });
   }
@@ -260,7 +260,7 @@ async function api(req, res, p, q) {
     const d = Object.values(db.drivers).find(x => x.phoneN === pn);
     const ok = d && crypto.timingSafeEqual(Buffer.from(hashPin(str(b.pin, 8), d.salt), 'hex'), Buffer.from(d.pin, 'hex'));
     if (!ok) return fail(res, 401, 'Неверный телефон или PIN');
-    if (d.blocked) return fail(res, 403, 'Аккаунт заблокирован. Обратитесь к диспетчеру');
+    if (frozen(d)) return fail(res, 403, 'Аккаунт заморожен до ' + new Date(d.frozenUntil).toLocaleDateString('ru-RU') + ' из-за низких оценок пассажиров');
     return send(res, 200, { token: issueToken(d), name: d.name });
   }
 
@@ -300,32 +300,6 @@ async function api(req, res, p, q) {
     }
   }
 
-  /* --- диспетчер --- */
-  if (p.startsWith('/api/admin/')) {
-    if (!ADMIN_TOKEN) return fail(res, 404, 'Панель диспетчера выключена: задайте ADMIN_TOKEN');
-    if (!isAdmin(req)) {
-      if (limited('admfail:' + ip, 10, 600000)) return fail(res, 429, 'Слишком много попыток');
-      return fail(res, 401, 'Неверный токен диспетчера');
-    }
-    if (M === 'GET' && p === '/api/admin/overview') return send(res, 200, overview());
-    if ((m = /^\/api\/admin\/orders\/([a-f0-9]{24})\/(cancel|assign)$/.exec(p)) && M === 'POST') {
-      const o = db.orders[m[1]];
-      if (!o) return fail(res, 404, 'Заказ не найден');
-      if (!ACTIVE.includes(o.status)) return fail(res, 409, 'Заказ уже завершён');
-      if (m[2] === 'cancel') { cancelOrder(o); return send(res, 200, { ok: true }); }
-      const d = db.drivers[str((await readBody(req)).driverId, 30)];
-      if (!d) return fail(res, 404, 'Водитель не найден');
-      const r = assignOrder(o, d);
-      return r.error ? fail(res, r.code, r.error) : send(res, 200, { ok: true });
-    }
-    if ((m = /^\/api\/admin\/drivers\/([a-f0-9]{24})\/block$/.exec(p)) && M === 'POST') {
-      const d = db.drivers[m[1]];
-      if (!d) return fail(res, 404, 'Водитель не найден');
-      d.blocked = !!(await readBody(req)).blocked;
-      if (d.blocked) for (const [h, id] of Object.entries(db.sessions)) if (id === d.id) delete db.sessions[h];
-      save(); return send(res, 200, { ok: true });
-    }
-  }
   return fail(res, 404, 'Не найдено');
 }
 
@@ -341,16 +315,14 @@ function serveFile(res, file) {
 }
 function serveStatic(res, p) {
   if (p === '/config.js') {
-    const k = process.env.YANDEX_API_KEY, g = process.env.YANDEX_GEO_KEY;
-    if (k || g) {
-      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
-      return res.end('window.CONFIG=' + JSON.stringify({ API_KEY: k || '', GEO_KEY: g || '' }) + ';');
-    }
-    const f = path.join(ROOT, 'passenger', 'config.js');
-    if (fs.existsSync(f)) return serveFile(res, f);
-    res.writeHead(200, { 'Content-Type': MIME['.js'] }); return res.end('window.CONFIG={};');
+    const k = process.env.YANDEX_API_KEY, g = process.env.YANDEX_GEO_KEY, sp = process.env.SUPPORT_PHONE || '';
+    let js = (k || g) ? 'window.CONFIG=' + JSON.stringify({ API_KEY: k || '', GEO_KEY: g || '' }) + ';' : '';
+    if (!js) { const f = path.join(ROOT, 'passenger', 'config.js'); js = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'window.CONFIG={};'; }
+    if (sp) js += '\nwindow.CONFIG=window.CONFIG||{};window.CONFIG.SUPPORT_PHONE=' + JSON.stringify(sp) + ';';
+    res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
+    return res.end(js);
   }
-  const sec = /^\/(driver|admin)(\/.*)?$/.exec(p);
+  const sec = /^\/(driver)(\/.*)?$/.exec(p);
   if (sec && !sec[2]) { res.writeHead(301, { Location: '/' + sec[1] + '/' }); return res.end(); }
   const dir = sec ? sec[1] : 'passenger';
   let rel = sec ? sec[2].slice(1) : p.slice(1);
@@ -379,6 +351,6 @@ const server = http.createServer(async (req, res) => {
   if (store.init) await store.init();
   const loaded = await store.load();
   if (loaded) Object.assign(db, loaded);
-  console.log('Хранилище: ' + store.kind + (ADMIN_TOKEN ? ', панель диспетчера включена' : ''));
-  server.listen(PORT, () => console.log('Жол такси: http://localhost:' + PORT + '  (водители: /driver/, диспетчер: /admin/)'));
+  console.log('Хранилище: ' + store.kind);
+  server.listen(PORT, () => console.log('Жол такси: http://localhost:' + PORT + '  (водители: /driver/)'));
 })().catch(e => { console.error('Не удалось запустить сервер:', e.message); process.exit(1); });

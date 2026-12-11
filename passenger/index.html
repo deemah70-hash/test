@@ -244,7 +244,7 @@ async function tick(){
       toast(o.status==='expired'?'Водитель не нашёлся. Попробуйте ещё раз':'Заказ отменён');return;
     }
     setCar(o.driver&&o.driver.loc);
-    if(o.status!==lastStatus){lastStatus=o.status;ph=PH[o.status];if(o.status==='done'){stopPoll();pushHist(o)}render()}
+    if(o.status!==lastStatus){if(ph==='come'&&o.status==='searching')toast('Водитель не отвечает, ищем другого');lastStatus=o.status;ph=PH[o.status];if(o.status==='done'){stopPoll();pushHist(o)}render()}
     else if(ph==='come'||ph==='search')render();
   }catch(e){}
 }
@@ -309,7 +309,13 @@ const STEPS=['Принят','Едет к вам','На месте','В пути'
 const stepsHtml=()=>`<div class="steps">${STEPS.map((t,i)=>`<div class="st ${i<(FILL[order.status]||0)?'on':''}"><i></i><span>${t}</span></div>`).join('')}</div>`;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TIC=['🚕','🚘'];
+const SUP=(window.CONFIG&&window.CONFIG.SUPPORT_PHONE)||'';
 function render(){
+  renderMain();
+  const el=$('#p');
+  if(SUP&&el.innerHTML)el.insertAdjacentHTML('beforeend',`<a class="link" href="tel:${esc(SUP)}">Поддержка: ${esc(SUP)}</a>`);
+}
+function renderMain(){
   if(!map)return;
   const el=$('#p');
   $('#q').placeholder=next==='A'?'Откуда вас забрать?':'Куда едем?';

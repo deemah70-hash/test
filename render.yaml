@@ -15,7 +15,7 @@ services:
         sync: false
       - key: DRIVER_INVITE
         sync: false
-      - key: ADMIN_TOKEN
+      - key: SUPPORT_PHONE
         sync: false
       - key: TRUST_PROXY
         value: "1"

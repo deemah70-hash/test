@@ -59,10 +59,14 @@ input:focus{outline:none;border-color:var(--g)}
 <div class="wrap" id="app"></div>
 <div id="dock"></div>
 <div class="toast" id="t"></div>
+<script src="/config.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SUP=(window.CONFIG&&window.CONFIG.SUPPORT_PHONE)||'';
+let info={inviteRequired:false};
+fetch('/api/info').then(r=>r.json()).then(j=>{info=j;if(!tok&&reg)authView()}).catch(()=>{});
 let tok=localStorage.dtok||'',online=localStorage.donline==='1',reg=false,S=null,myLoc=null,poll=0,watch=null,lastSend=0,authErr='',known=new Set(),actx=null,wl=null;
 
 function toast(s){const e=$('#t');e.textContent=s;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)}
@@ -82,7 +86,7 @@ function authView(){
     ${reg?'<input id="name" placeholder="Имя" autocomplete="name"><input id="car" placeholder="Машина (марка, цвет)"><input id="plate" placeholder="Госномер" autocapitalize="characters">':''}
     <input id="phone" type="tel" placeholder="Телефон" autocomplete="tel">
     <input id="pin" type="password" inputmode="numeric" placeholder="PIN (4–6 цифр)" autocomplete="${reg?'new-password':'current-password'}">
-    ${reg?'<input id="invite" placeholder="Код приглашения (выдаёт диспетчер)">':''}
+    ${reg&&info.inviteRequired?'<input id="invite" placeholder="Код приглашения">':''}
     ${authErr?`<p class="err">${esc(authErr)}</p>`:''}
     <button class="cta" onclick="doAuth()">${reg?'Зарегистрироваться':'Войти'}</button>
     <button class="link" onclick="reg=!reg;authErr='';authView()">${reg?'У меня уже есть аккаунт':'Я новый водитель'}</button>
@@ -180,6 +184,7 @@ function render(){
       return `<div class="card"><div class="price">${fmt(o.price)}</div>${pts(o)}<div class="chips"><span class="chip">${o.dist.toFixed(1)} км</span><span class="chip">~${o.dur} мин</span>${d}</div><button class="cta" onclick="accept('${o.id}')">Принять заказ</button></div>`;
     }).join('');
   }
+  if(SUP)h+=`<a class="link" style="text-align:center" href="tel:${esc(SUP)}">Поддержка: ${esc(SUP)}</a>`;
   h+=`<button class="link" onclick="logout()">Выйти из аккаунта</button>`;
   $('#app').innerHTML=h;$('#dock').innerHTML=dock;
 }
