@@ -5,13 +5,14 @@
   "description": "Такси для Кандыагаша: сервер, приложения пассажира и водителя",
   "scripts": {
     "start": "node server/server.js",
-    "test": "node tests/e2e.js && node tests/auto.js && node tests/ui.js && node tests/storage.js"
+    "test": "node tests/e2e.js && node tests/auto.js && node tests/push.js && node tests/ui.js && node tests/storage.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
-    "pg": "^8.11.0"
+    "pg": "^8.11.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "jsdom": "^31.2.0"

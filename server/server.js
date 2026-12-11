@@ -3,11 +3,13 @@
 // Зависимости нужны только для PostgreSQL (pg). Без DATABASE_URL работает на одном файле.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { fileStore, pgStore } = require('./storage');
+const { createPush } = require('./push');
 
 const PORT = +process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data.json');
 const INVITE = process.env.DRIVER_INVITE || '';              // код приглашения для водителей (если задан)
 const ORDERS_PER_MIN = +process.env.ORDERS_PER_MIN || 10;
+const APP_OPEN_MS = +process.env.APP_OPEN_MS || 10000;         // водитель опрашивал сервер недавно: приложение открыто, push не нужен
 const REGS_PER_10MIN = +process.env.REGS_PER_10MIN || 5;      // лимит регистраций водителей с одного адреса     // лимит заказов с одного адреса в минуту
 // Автоматика вместо диспетчера (значения можно менять переменными окружения, в тестах они сокращены)
 const T_SILENT = +process.env.T_SILENT_MS || 5 * 60000;        // водитель с заказом молчит дольше: заказ возвращается в поиск
@@ -33,6 +35,7 @@ function makeStore() {
   return pgStore(new Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false } }));
 }
 const save = () => { dirty = true; };
+const push = createPush({ db, save });
 async function flush() {
   if (!dirty || saving) return;
   dirty = false; saving = true;
@@ -103,12 +106,31 @@ function statsOf(d) {
 }
 const driversOnline = () => Object.values(db.drivers).filter(d => d.seen && Date.now() - d.seen < 30000 && !frozen(d)).length;
 
+/* ---------- push-уведомления ---------- */
+async function notify(holder, payload) {
+  for (const sub of [...(holder.pushSubs || [])]) {
+    try {
+      if (await push.send(sub, payload) === 'gone') { holder.pushSubs = holder.pushSubs.filter(x => x.endpoint !== sub.endpoint); save(); }
+    } catch (e) { console.error('push:', e.message); }
+  }
+}
+function notifyDrivers(o, exceptId) {
+  const now = Date.now();
+  for (const d of Object.values(db.drivers)) {
+    if (d.id === exceptId || !(d.pushSubs && d.pushSubs.length) || !d.wantsOrders || frozen(d) || activeOf(d)) continue;
+    if (!d.seen || now - d.seen > 10 * 3600000 || now - d.seen < APP_OPEN_MS) continue;
+    notify(d, { title: 'Новый заказ · ' + o.price + ' ₸', body: (o.from.address || 'Точка отправления') + ' → ' + (o.to.address || 'Точка назначения') + ' · ' + o.dist.toFixed(1) + ' км', tag: 'order-' + o.id, url: '/driver/' });
+  }
+}
+const tellPassenger = (o, title, body) => { if (o.pushSubs && o.pushSubs.length) notify(o, { title, body, tag: 'trip-' + o.id, url: '/' }); };
+
 /* ---------- действия над заказами (общие для всех действий водителя и пассажира) ---------- */
 function acceptOrder(d, o) {
   if (frozen(d)) return { code: 403, error: 'Аккаунт заморожен' };
   if (activeOf(d)) return { code: 409, error: 'Сначала завершите текущий заказ' };
   if (o.status !== 'searching') return { code: 409, error: 'Заказ уже занят или отменён' };
   o.status = 'accepted'; o.driverId = d.id; o.updated = Date.now(); save();
+  tellPassenger(o, 'Водитель найден', d.name + ', ' + d.car + ', номер ' + d.plate);
   return { order: o };
 }
 function advanceOrder(d, o, to) {
@@ -116,16 +138,20 @@ function advanceOrder(d, o, to) {
   const next = { accepted: 'arrived', arrived: 'riding', riding: 'done' }[o.status];
   if (!next || to !== next) return { code: 409, error: 'Неверный порядок статусов' };
   o.status = next; o.updated = Date.now(); save();
+  if (next === 'arrived') tellPassenger(o, 'Водитель на месте', 'Выходите, вас ждёт ' + d.car + ', номер ' + d.plate);
   return { order: o };
 }
 function releaseOrder(d, o) {
   if (o.driverId !== d.id) return { code: 403, error: 'Это не ваш заказ' };
   if (!['accepted', 'arrived'].includes(o.status)) return { code: 409, error: 'Отказаться уже нельзя' };
   o.status = 'searching'; o.driverId = null; save();
+  notifyDrivers(o, d.id);
   return { order: o };
 }
 function cancelOrder(o) {
+  const dr = o.driverId && db.drivers[o.driverId];
   o.status = 'cancelled'; o.updated = Date.now(); save();
+  if (dr) notify(dr, { title: 'Пассажир отменил заказ', body: (o.from.address || 'Точка отправления') + ' → ' + (o.to.address || 'Точка назначения'), tag: 'order-' + o.id, url: '/driver/' });
   return { order: o };
 }
 /* ---------- автоматика вместо диспетчера ---------- */
@@ -142,13 +168,13 @@ function sweep() {
   const now = Date.now();
   for (const o of Object.values(db.orders)) {
     const age = now - o.created, d = o.driverId && db.drivers[o.driverId];
-    if (o.status === 'searching' && age > 15 * 60000) { o.status = 'expired'; save(); }
+    if (o.status === 'searching' && age > 15 * 60000) { o.status = 'expired'; save(); tellPassenger(o, 'Водитель не найден', 'Попробуйте заказать ещё раз или добавьте к цене.'); }
     else if ((o.status === 'accepted' || o.status === 'arrived') && (!d || silentFor(d) > T_SILENT)) {
-      if ((o.reassigned || 0) >= 2) o.status = 'expired';
-      else { o.status = 'searching'; o.driverId = null; o.reassigned = (o.reassigned || 0) + 1; }
+      if ((o.reassigned || 0) >= 2) { o.status = 'expired'; tellPassenger(o, 'Водитель не найден', 'Заказ не удалось выполнить, закажите ещё раз.'); }
+      else { o.status = 'searching'; o.driverId = null; o.reassigned = (o.reassigned || 0) + 1; tellPassenger(o, 'Водитель не отвечает', 'Ищем другого водителя.'); notifyDrivers(o, d && d.id); }
       o.updated = now; save();
     }
-    else if (o.status === 'arrived' && now - (o.updated || o.created) > T_WAIT) { o.status = 'cancelled'; o.updated = now; save(); }
+    else if (o.status === 'arrived' && now - (o.updated || o.created) > T_WAIT) { o.status = 'cancelled'; o.updated = now; save(); tellPassenger(o, 'Заказ отменён', 'Водитель ждал слишком долго.'); }
     else if (o.status === 'riding' && (!d || silentFor(d) > T_RIDE_SILENT)) { o.status = 'done'; o.updated = now; save(); }
     else if (ACTIVE.includes(o.status) && age > 6 * 3600000) { o.status = 'expired'; save(); }
     else if (!ACTIVE.includes(o.status) && age > 30 * 86400000) { delete db.orders[o.id]; save(); }
@@ -184,6 +210,7 @@ async function api(req, res, p, q) {
   let m;
 
   if (M === 'GET' && p === '/api/info') return send(res, 200, { inviteRequired: !!INVITE });
+  if (M === 'GET' && p === '/api/push/key') return send(res, 200, { key: push.publicKey() });
   if (M === 'GET' && p === '/api/status') return send(res, 200, { driversOnline: driversOnline() });
 
   /* --- пассажир --- */
@@ -208,15 +235,22 @@ async function api(req, res, p, q) {
       status: 'searching', driverId: null, created: Date.now()
     };
     db.orders[o.id] = o; save();
+    notifyDrivers(o);
     return send(res, 201, Object.assign(forPassenger(o), { driversOnline: driversOnline() }));
   }
-  if ((m = /^\/api\/orders\/([a-f0-9]{24})(?:\/(cancel|rate|raise))?$/.exec(p))) {
+  if ((m = /^\/api\/orders\/([a-f0-9]{24})(?:\/(cancel|rate|raise|push))?$/.exec(p))) {
     const o = db.orders[m[1]];
     if (!o) return fail(res, 404, 'Заказ не найден');
     if (M === 'GET' && !m[2]) return send(res, 200, forPassenger(o));
     if (M === 'POST' && m[2] === 'cancel') {
       if (!['searching', 'accepted', 'arrived'].includes(o.status)) return fail(res, 409, 'Заказ уже нельзя отменить');
       cancelOrder(o); return send(res, 200, forPassenger(o));
+    }
+    if (M === 'POST' && m[2] === 'push') {
+      if (limited('push:' + ip, 30, 60000)) return fail(res, 429, 'Слишком часто');
+      const sub = push.clean((await readBody(req)).subscription);
+      if (!sub) return fail(res, 400, 'Неверная подписка на уведомления');
+      o.pushSubs = [sub]; save(); return send(res, 200, { ok: true });
     }
     if (M === 'POST' && m[2] === 'rate') {
       const b = await readBody(req);
@@ -270,7 +304,7 @@ async function api(req, res, p, q) {
     if (!d) return fail(res, 401, 'Нужно войти');
 
     if (M === 'GET' && p === '/api/driver/state') {
-      if (q.get('online') === '1') d.seen = Date.now();
+      if (q.get('online') === '1') { d.seen = Date.now(); d.wantsOrders = true; } else if (q.get('online') === '0') d.wantsOrders = false;
       const a = activeOf(d);
       const orders = Object.values(db.orders).filter(o => o.status === 'searching').sort((x, y) => x.created - y.created).slice(0, 20).map(forDriverList);
       return send(res, 200, {
@@ -284,8 +318,16 @@ async function api(req, res, p, q) {
       d.loc = { lat: b.lat, lng: b.lng, t: Date.now() };
       return send(res, 200, { ok: true });
     }
+    if (M === 'POST' && p === '/api/driver/push') {
+      if (limited('push:' + ip, 30, 60000)) return fail(res, 429, 'Слишком часто');
+      const sub = push.clean((await readBody(req)).subscription);
+      if (!sub) return fail(res, 400, 'Неверная подписка на уведомления');
+      d.pushSubs = [sub, ...(d.pushSubs || []).filter(x => x.endpoint !== sub.endpoint)].slice(0, 3); save();
+      return send(res, 200, { ok: true });
+    }
     if (M === 'POST' && p === '/api/driver/logout') {
       for (const [h, id] of Object.entries(db.sessions)) if (id === d.id) delete db.sessions[h];
+      d.wantsOrders = false; d.pushSubs = [];
       save(); return send(res, 200, { ok: true });
     }
     if ((m = /^\/api\/driver\/orders\/([a-f0-9]{24})\/(accept|status|release)$/.exec(p)) && M === 'POST') {
@@ -304,7 +346,7 @@ async function api(req, res, p, q) {
 }
 
 /* ---------- статика ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
 const ROOT = path.join(__dirname, '..');
 function serveFile(res, file) {
   fs.readFile(file, (err, buf) => {

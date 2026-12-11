@@ -5,6 +5,8 @@
 <title>Жол — водитель</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1210">
+<link rel="manifest" href="/driver/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -65,6 +67,24 @@ const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SUP=(window.CONFIG&&window.CONFIG.SUPPORT_PHONE)||'';
+const SW_URL='/driver/sw.js';
+const b64=k=>{const s=(k+'='.repeat((4-k.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'),r=atob(s);return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function enablePush(register){
+  try{
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return 'unsupported';
+    if(Notification.permission==='denied')return 'denied';
+    const reg=await navigator.serviceWorker.register(SW_URL);
+    await navigator.serviceWorker.ready;
+    if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')return 'denied';
+    const {key}=await (await fetch('/api/push/key')).json();
+    const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(key)});
+    await register(sub.toJSON());
+    return 'ok';
+  }catch(e){return 'error'}
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register(SW_URL).catch(()=>{});
+let pushState='';
+async function pushNow(){pushState=await enablePush(sub=>api('/api/driver/push',{subscription:sub}));if(pushState==='denied')toast('Разрешите уведомления в настройках, иначе заказы при закрытом приложении не придут');render()}
 let info={inviteRequired:false};
 fetch('/api/info').then(r=>r.json()).then(j=>{info=j;if(!tok&&reg)authView()}).catch(()=>{});
 let tok=localStorage.dtok||'',online=localStorage.donline==='1',reg=false,S=null,myLoc=null,poll=0,watch=null,lastSend=0,authErr='',known=new Set(),actx=null,wl=null;
@@ -109,7 +129,7 @@ function logout(silent){
 /* ---------- работа ---------- */
 function start(){
   clearInterval(poll);poll=setInterval(tick,3000);tick();
-  if(online){startGeo();keepAwake()}
+  if(online){startGeo();keepAwake();if(window.Notification&&Notification.permission==='granted')pushNow()}
 }
 function stop(){clearInterval(poll);poll=0;stopGeo()}
 function startGeo(){
@@ -136,14 +156,14 @@ function toggle(){
   online=!online;localStorage.donline=online?'1':'0';
   if(online){
     try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
-    startGeo();keepAwake();
+    startGeo();keepAwake();pushNow();
   }else{stopGeo();if(wl){wl.release().catch(()=>{});wl=null}}
   render();tick();
 }
 async function tick(){
   if(!tok)return;
   try{
-    const s=await api('/api/driver/state'+(online?'?online=1':''));
+    const s=await api('/api/driver/state?online='+(online?1:0));
     const ids=s.orders.map(o=>o.id);
     if(online&&ids.some(i=>!known.has(i))){navigator.vibrate&&navigator.vibrate(250);beep()}
     known=new Set(ids);S=s;render();
@@ -164,6 +184,7 @@ function render(){
     <button class="pill ${online?'on':''}" onclick="toggle()"><span>${online?'На линии':'Офлайн'}</span><i></i></button></header>`;
   if(st)h+=`<div class="tiles"><div class="tile g"><b>${fmt(st.today.sum)}</b><span>заработано сегодня</span></div><div class="tile"><b>${st.today.count}</b><span>поездок</span></div><div class="tile"><b>${st.rating?'★ '+st.rating.avg:'—'}</b><span>${st.rating?st.rating.count+' оценок':'нет оценок'}</span></div></div>
     <p class="week">За 7 дней: ${st.week.count} поездок · ${fmt(st.week.sum)}</p>`;
+  if(online&&(pushState==='unsupported'||pushState==='denied'))h+=`<p class="week">${pushState==='denied'?'Уведомления запрещены в настройках браузера: заказы при закрытом приложении не придут.':'Чтобы заказы приходили при закрытом приложении, добавьте его на экран «Домой» и открывайте оттуда.'}</p>`;
   let dock='';
   if(S.active){
     const o=S.active,nx=NEXT[o.status];
