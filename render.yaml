@@ -1,5 +1,5 @@
 # Описание сервиса для Render (New → Blueprint). Значения с sync: false Render спросит при создании.
-# Необязательные настройки (Telegram-бот, база PostgreSQL) добавляются потом в разделе Environment.
+# Необязательная база PostgreSQL (DATABASE_URL) добавляется потом в разделе Environment.
 services:
   - type: web
     name: zhol-taxi
