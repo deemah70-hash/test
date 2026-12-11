@@ -63,7 +63,7 @@ const stubYmaps = w => {
     assert.ok(/₸/.test(text(pas, '.cta')), 'кнопка заказа с ценой');
     pas.document.querySelector('#phone').value = '+7 701 999 88 77';
     pas.eval('orderTaxi()');
-    await waitFor(() => pas.document.querySelector('.radar'), 'экран поиска водителя');
+    await waitFor(() => pas.document.querySelector('.searchbar'), 'экран поиска водителя');
     assert.ok(/Предложите больше/.test(text(pas, '#p')), 'можно поднять цену');
     pas.eval('raise(50)');
     await waitFor(() => /\+50/.test(text(pas, '#p')), 'цена повышена');

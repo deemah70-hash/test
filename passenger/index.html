@@ -4,91 +4,87 @@
 <meta charset="utf-8">
 <title>Жол — такси Кандыагаш</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#00a67e">
+<meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Жол такси">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
-:root{--bg:#eef4f1;--card:#fff;--ink:#0b1f1a;--mute:#5e736c;--line:#dce7e2;--g:#00a67e;--gd:#008a69;--gt:#e3f6ef;--amber:#ffb400;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#0b1512;--card:#13211c;--ink:#e8f3ee;--mute:#8ca59b;--line:#24362f;--g:#19c79a;--gd:#12ae86;--gt:#10332a}}
+:root{--bg:#fff;--card:#fff;--ink:#000;--mute:#6b6b6b;--line:#e2e2e2;--fill:#f3f3f3;--btn:#000;--btnink:#fff;--blue:#276ef1;--green:#05944f;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#141414;--ink:#fff;--mute:#a3a3a3;--line:#2e2e2e;--fill:#242424;--btn:#fff;--btnink:#000;--blue:#5b9bff;--green:#2fc27a}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;overflow:hidden;font:400 15px/1.4 Onest,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+html,body{height:100%;margin:0;overflow:hidden;font:400 15px/1.4 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
 #m{position:fixed;inset:0}
-button{font-family:inherit}
-.top{position:fixed;z-index:10;left:12px;right:12px;top:calc(var(--sat) + 10px);display:flex;gap:8px}
-.search{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,.18);padding:0 8px 0 14px}
-.search input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:16px;padding:14px 0;background:none;color:inherit}
-.ib{width:46px;height:46px;border:0;border-radius:16px;background:var(--card);color:inherit;box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:20px;cursor:pointer;flex:none}
-.search .ib{box-shadow:none;width:38px;height:38px;background:var(--gt);border-radius:12px;font-size:16px}
-.sheet{position:fixed;z-index:10;left:0;right:0;bottom:0;margin:0 auto;max-width:520px;max-height:72vh;overflow-y:auto;background:var(--card);border-radius:28px 28px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.22);padding:10px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:12px}
-.sheet:before{content:"";width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto -2px;flex:none}
+button,input{font-family:inherit}
+.top{position:fixed;z-index:10;left:12px;right:12px;top:calc(var(--sat) + 12px);display:flex;gap:10px;align-items:center}
+.search{flex:1;display:flex;align-items:center;gap:10px;background:var(--card);border-radius:12px;box-shadow:0 2px 14px rgba(0,0,0,.22);padding:0 6px 0 14px}
+.search input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:16px;font-weight:500;padding:14px 0;background:none;color:inherit}
+.ib{width:48px;height:48px;border:0;border-radius:50%;background:var(--card);color:var(--ink);box-shadow:0 2px 14px rgba(0,0,0,.22);cursor:pointer;flex:none;display:grid;place-items:center}
+.search .ib{width:36px;height:36px;box-shadow:none;background:var(--fill)}
+.sheet{position:fixed;z-index:10;left:0;right:0;bottom:0;margin:0 auto;max-width:520px;max-height:74vh;overflow-y:auto;background:var(--card);border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);padding:8px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:14px}
+.sheet:before{content:"";width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 2px;flex:none}
+.h1{font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
 .hint{color:var(--mute);margin:0}
-.brand{display:flex;align-items:center;gap:8px}
-.brand b{font-size:18px;font-weight:800}.brand span:last-child{color:var(--mute);font-size:13px}
-.logo{width:28px;height:28px;border-radius:9px;background:var(--g);color:#fff;display:grid;place-items:center;font-weight:800}
-.route{position:relative;border:2px solid var(--line);border-radius:18px;overflow:hidden}
-.route:before{content:"";position:absolute;left:23px;top:30px;bottom:30px;border-left:2px dotted var(--mute);opacity:.5}
-.stop{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:none;color:inherit;padding:14px;font:inherit;cursor:pointer;min-height:52px}
-.stop+.stop{border-top:1px solid var(--line)}
-.stop.on{background:var(--gt)}
-.stop i{width:18px;height:18px;border-radius:50%;flex:none;border:5px solid var(--g);background:var(--card)}
-.stop i.b{border-radius:5px;border-color:var(--ink)}
+.route{position:relative;background:var(--fill);border-radius:12px;padding:4px}
+.route:before{content:"";position:absolute;left:24px;top:32px;bottom:32px;width:2px;background:var(--ink)}
+.stop{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;background:none;color:inherit;padding:13px 12px;font:inherit;font-weight:500;cursor:pointer;min-height:50px;border-radius:10px}
+.stop.on{background:var(--card);box-shadow:inset 0 0 0 2px var(--ink)}
+.stop i{width:10px;height:10px;border-radius:50%;background:var(--ink);flex:none;margin:0 4px 0 6px}
+.stop i.b{border-radius:2px}
 .stop span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stop .ph{color:var(--mute)}
-.tf-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.tf{border:2px solid var(--line);background:none;color:inherit;border-radius:18px;padding:12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px}
-.tf.on{border-color:var(--g);background:var(--gt)}
-.tf .ic{font-size:26px;line-height:1}.tf b{font-size:16px}.tf small{color:var(--mute)}
-.tf strong{font-size:20px;font-weight:800;margin-top:4px}
-.cta{border:0;border-radius:18px;background:var(--g);color:#fff;font:800 17px Onest,sans-serif;padding:16px;cursor:pointer}
-.cta:active{background:var(--gd)}
-.sec{border:2px solid var(--line);background:none;color:inherit;border-radius:16px;font:600 15px Onest,sans-serif;padding:12px;cursor:pointer;text-align:center;text-decoration:none}
+.stop .ph{color:var(--mute);font-weight:400}
+.tf-list{display:flex;flex-direction:column;gap:6px}
+.tf{display:flex;align-items:center;gap:14px;border:2px solid transparent;background:none;color:inherit;border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;font:inherit}
+.tf.on{border-color:var(--ink);background:var(--fill)}
+.tf .ic{font-size:34px;line-height:1;width:56px;text-align:center;flex:none}
+.tf .nm{flex:1;display:flex;flex-direction:column}.tf .nm b{font-size:17px;font-weight:600}.tf .nm small{color:var(--mute);font-size:13px}
+.tf strong{font-size:18px;font-weight:600}
+.cta{border:0;border-radius:12px;background:var(--btn);color:var(--btnink);font:600 17px Inter,sans-serif;padding:17px;cursor:pointer}
+.cta:active{opacity:.85}
+.sec{border:0;background:var(--fill);color:inherit;border-radius:12px;font:600 15px Inter,sans-serif;padding:14px;cursor:pointer;text-align:center;text-decoration:none}
 .link{background:none;border:0;color:var(--mute);font:inherit;text-decoration:underline;cursor:pointer;padding:4px;align-self:flex-start}
-.phone{font:inherit;font-size:16px;border:2px solid var(--line);border-radius:14px;padding:13px;width:100%;background:none;color:inherit}
-.phone:focus{outline:none;border-color:var(--g)}
+.phone{font:inherit;font-size:16px;font-weight:500;border:2px solid transparent;border-radius:12px;padding:14px;width:100%;background:var(--fill);color:inherit}
+.phone:focus{outline:none;border-color:var(--ink)}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
-.chip{border:2px solid var(--line);background:none;color:inherit;border-radius:20px;padding:6px 12px;font:inherit;cursor:pointer}
+.chip{border:0;background:var(--fill);color:inherit;border-radius:20px;padding:8px 14px;font:inherit;font-weight:500;cursor:pointer}
 .src{font-size:12px;color:var(--mute)}
-.row{display:flex;align-items:center;gap:12px}
-.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--g);border-radius:50%;animation:s 1s linear infinite;flex:none}
+.row{display:flex;align-items:center;gap:14px}
+.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:s 1s linear infinite;flex:none}
 @keyframes s{to{transform:rotate(360deg)}}
-.radar{position:relative;width:56px;height:56px;border-radius:50%;background:var(--gt);display:grid;place-items:center;font-size:26px;flex:none}
-.radar:before,.radar:after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--g);opacity:0;animation:ping 2s ease-out infinite}
-.radar:after{animation-delay:1s}
-@keyframes ping{from{transform:scale(.8);opacity:.6}to{transform:scale(1.9);opacity:0}}
-@media (prefers-reduced-motion:reduce){.radar:before,.radar:after,.spin{animation:none}}
-.bump{background:var(--gt);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
-.dcard{display:flex;align-items:center;gap:12px}
-.ava{width:50px;height:50px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800;flex:none}
-.dinfo{display:flex;flex-direction:column;flex:1;min-width:0}.dinfo span{color:var(--mute)}
-.rate{color:var(--amber);font-weight:600}
-.plate{border:2px solid var(--ink);border-radius:8px;padding:2px 8px;font-weight:800;letter-spacing:.06em;background:#fff;color:#0b1f1a;white-space:nowrap}
+.searchbar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;position:relative}
+.searchbar:after{content:"";position:absolute;top:0;left:-40%;width:40%;height:100%;background:var(--blue);border-radius:2px;animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{to{left:100%}}
+@media (prefers-reduced-motion:reduce){.searchbar:after{animation:none;left:0;width:100%}.spin{animation:none}}
+.bump{background:var(--fill);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.dcard{display:flex;align-items:center;gap:14px}
+.ava{width:56px;height:56px;border-radius:50%;background:var(--fill);color:var(--ink);display:grid;place-items:center;font-size:22px;font-weight:700;flex:none}
+.dinfo{display:flex;flex-direction:column;flex:1;min-width:0}.dinfo b{font-size:17px;font-weight:600}.dinfo span{color:var(--mute)}
+.plate{border:2px solid #000;border-radius:8px;padding:3px 10px;font-weight:700;font-size:16px;letter-spacing:.08em;background:#fff;color:#000;white-space:nowrap}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.act{border:2px solid var(--line);background:none;color:inherit;border-radius:14px;padding:11px;font:600 15px Onest,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
-.eta{display:flex;align-items:baseline;gap:6px}.eta b{font-size:34px;font-weight:800;color:var(--g)}.eta span{color:var(--mute)}
+.act{display:flex;align-items:center;justify-content:center;gap:8px;border:0;background:var(--fill);color:inherit;border-radius:12px;padding:13px;font:600 15px Inter,sans-serif;text-decoration:none;cursor:pointer}
 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .st{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mute)}
-.st i{height:5px;border-radius:3px;background:var(--line)}
-.st.on{color:var(--ink)}.st.on i{background:var(--g)}
-.big{font-size:26px;font-weight:800}
-.check{width:56px;height:56px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-size:30px}
-.stars{display:flex;justify-content:center;gap:4px}
-.stars button{font-size:38px;background:none;border:0;cursor:pointer;color:var(--amber);padding:0 3px}
-.toast{position:fixed;z-index:20;left:50%;top:calc(var(--sat) + 70px);transform:translateX(-50%);background:var(--ink);color:var(--card);border-radius:12px;padding:9px 14px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+.st i{height:4px;border-radius:2px;background:var(--line)}
+.st.on{color:var(--ink)}.st.on i{background:var(--ink)}
+.fare{font-size:36px;font-weight:700;letter-spacing:-.02em}
+.check{width:48px;height:48px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-size:26px;flex:none}
+.stars{display:flex;justify-content:center;gap:2px}
+.stars button{font-size:40px;line-height:1;background:none;border:0;cursor:pointer;color:var(--ink);padding:2px 5px}
+.rate{font-weight:600}
+.toast{position:fixed;z-index:20;left:50%;top:calc(var(--sat) + 72px);transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 16px;font-size:14px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
 .toast.on{opacity:1}
-.err{color:#d33a2f}
-code{background:var(--gt);padding:1px 5px;border-radius:5px}
+.err{color:#e11900}
+code{background:var(--fill);padding:1px 5px;border-radius:5px}
 </style>
 </head>
 <body>
 <div id="m"></div>
 <div class="top">
-  <div class="search"><span aria-hidden="true">🔍</span><input id="q" enterkeyhint="search" placeholder="Откуда вас забрать?" autocomplete="off"><button class="ib" id="go" aria-label="Найти">→</button></div>
-  <button class="ib" id="loc" aria-label="Моё местоположение">📍</button>
+  <div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" enterkeyhint="search" placeholder="Откуда вас забрать?" autocomplete="off"><button class="ib" id="go" aria-label="Найти"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  <button class="ib" id="loc" aria-label="Моё местоположение"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
 </div>
 <div class="toast" id="t"></div>
 <div class="sheet" id="p"></div>
@@ -175,8 +171,11 @@ async function getRoute(a,b){
   return {pts:[a,b],d,t:d*2,s:''};
 }
 
+const svgUri=x=>'data:image/svg+xml,'+encodeURIComponent(x);
+const PIN_A=svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="10" fill="#000" stroke="#fff" stroke-width="3"/></svg>');
+const PIN_B=svgUri('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><rect x="5" y="5" width="18" height="18" fill="#000" stroke="#fff" stroke-width="3"/></svg>');
 function mk(c,preset,isA){
-  const m=new ymaps.Placemark(c,{},{preset,draggable:true});
+  const m=new ymaps.Placemark(c,{},{iconLayout:'default#image',iconImageHref:isA?PIN_A:PIN_B,iconImageSize:[28,28],iconImageOffset:[-14,-14],draggable:true});
   map.geoObjects.add(m);
   m.events.add('dragend',()=>{const x=m.geometry.getCoordinates();if(isA)A=x;else B=x;calc()});
   return m;
@@ -202,7 +201,7 @@ async function calc(){
   if(id!==calcId)return;
   busy=false;route=r.pts;dist=r.d;dur=Math.max(2,Math.round(r.t));src=r.s;
   line&&map.geoObjects.remove(line);
-  line=new ymaps.Polyline(route,{},{strokeColor:'#1d6fe0',strokeWidth:6,strokeOpacity:.9});
+  line=new ymaps.Polyline(route,{},{strokeColor:'#111111',strokeWidth:5,strokeOpacity:.9});
   map.geoObjects.add(line);
   map.setBounds(line.geometry.getBounds(),{checkZoomRange:true,zoomMargin:[100,40,320,40]});
   if(!src)toast('Дорожный маршрут не построился, цена примерная');
@@ -313,16 +312,18 @@ function share(){
   else if(navigator.clipboard){navigator.clipboard.writeText(t).then(()=>toast('Скопировано, отправьте близким'))}
   else prompt('Скопируйте текст',t);
 }
-function etaText(){
+const ICO={phone:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>',share:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg>'};
+function headline(){
   const d=order&&order.driver;
-  if(!d||!d.loc||order.status!=='accepted')return '';
-  const km=hav(d.loc,order.from)*1.3,min=Math.max(1,Math.round(km/25*60));
-  return `<div class="eta"><b>~${min}</b> мин<span>${km.toFixed(1)} км до вас</span></div>`;
+  if(order.status==='arrived')return 'Водитель на месте, выходите';
+  if(order.status==='riding')return 'Едем к точке назначения';
+  if(d&&d.loc){const km=hav(d.loc,order.from)*1.3,min=Math.max(1,Math.round(km/25*60));return `Водитель будет через ~${min} мин`}
+  return 'Водитель едет к вам';
 }
 function drvCard(){
   const d=order&&order.driver;if(!d)return '';
-  return `<div class="dcard"><div class="ava">${esc((d.name||'?').charAt(0).toUpperCase())}</div><div class="dinfo"><b>${esc(d.name)}${d.rating?` <span class="rate">★ ${d.rating.avg}</span>`:''}</b><span>${esc(d.car)}</span></div><div class="plate">${esc(d.plate)}</div></div>
-  <div class="acts"><a class="act" href="tel:${esc(d.phone)}">📞 Позвонить</a><button class="act" onclick="share()">↗ Поделиться</button></div>`;
+  return `<div class="dcard"><div class="ava">${esc((d.name||'?').charAt(0).toUpperCase())}</div><div class="dinfo"><b>${esc(d.name)}</b><span>${d.rating?'★ '+d.rating.avg+' · ':''}${esc(d.car)}</span></div><div class="plate">${esc(d.plate)}</div></div>
+  <div class="acts"><a class="act" href="tel:${esc(d.phone)}">${ICO.phone}Позвонить</a><button class="act" onclick="share()">${ICO.share}Поделиться</button></div>`;
 }
 const STEPS=['Принят','Едет к вам','На месте','В пути'],FILL={accepted:2,arrived:3,riding:4};
 const stepsHtml=()=>`<div class="steps">${STEPS.map((t,i)=>`<div class="st ${i<(FILL[order.status]||0)?'on':''}"><i></i><span>${t}</span></div>`).join('')}</div>`;
@@ -343,24 +344,24 @@ function renderMain(){
     const recent=(!A&&!B)?hist().map((h,i)=>`<span class="chip" onclick="repeatTrip(${i})">↻ ${esc(short(h.to.address||'Недавняя поездка'))}</span>`).join(''):'';
     const chipRow=(chips||recent)?`<div class="chips">${chips}${recent}</div>`:'';
     const star=(lastSet==='A'?A:B)?'<button class="link" onclick="saveFav()">★ Запомнить это место</button>':'';
-    const head=`<div class="brand"><span class="logo">Ж</span><b>Жол</b><span>такси · Кандыагаш</span></div>`;
+    const title=`<div class="h1">${A&&B?'Выберите поездку':'Куда едем?'}</div>`;
     const route=`<div class="route"><button class="stop ${next==='A'?'on':''}" onclick="edit('A')"><i></i>${A?`<span>${esc(aA||'Точка отправления')}</span>`:'<span class="ph">Откуда: нажмите на карте</span>'}</button>
       <button class="stop ${next==='B'?'on':''}" onclick="edit('B')"><i class="b"></i>${B?`<span>${esc(aB||'Точка назначения')}</span>`:'<span class="ph">Куда: нажмите на карте</span>'}</button></div>`;
-    if(!A||!B)el.innerHTML=head+chipRow+route+`<p class="hint">Нажмите на карту или найдите адрес сверху. Маршрут по дорогам построится сам.</p>`+star+(A||B?'<button class="sec" onclick="reset()">Сбросить</button>':'');
-    else if(busy)el.innerHTML=head+route+'<div class="row"><div class="spin"></div><b>Строим маршрут по дорогам…</b></div>';
-    else el.innerHTML=head+route+`<p class="hint">${dist.toFixed(1)} км · ~${dur} мин ${src?'<span class="src">· маршрут: '+src+'</span>':''}</p>
-      <div class="tf-row">${T.map((c,i)=>`<button class="tf ${tar===i?'on':''}" onclick="setT(${i})"><span class="ic">${TIC[i]}</span><b>${c.n}</b><small>~${dur} мин в пути</small><strong>${fmt(price(i))}</strong></button>`).join('')}</div>
+    if(!A||!B)el.innerHTML=title+chipRow+route+`<p class="hint">Нажмите на карту или найдите адрес сверху. Маршрут по дорогам построится сам.</p>`+star+(A||B?'<button class="sec" onclick="reset()">Сбросить</button>':'');
+    else if(busy)el.innerHTML=title+route+'<div class="row"><div class="spin"></div><b>Строим маршрут по дорогам…</b></div>';
+    else el.innerHTML=title+route+`<p class="hint">${dist.toFixed(1)} км · ~${dur} мин ${src?'<span class="src">· маршрут: '+src+'</span>':''}</p>
+      <div class="tf-list">${T.map((c,i)=>`<button class="tf ${tar===i?'on':''}" onclick="setT(${i})"><span class="ic">${TIC[i]}</span><span class="nm"><b>${c.n}</b><small>~${dur} мин в пути</small></span><strong>${fmt(price(i))}</strong></button>`).join('')}</div>
       <input id="phone" class="phone" type="tel" inputmode="tel" placeholder="Ваш телефон" value="${esc(localStorage.phone||'')}" autocomplete="tel">
-      <button class="cta" onclick="orderTaxi()">Заказать · ${fmt(price(tar))}</button>${chipRow?'':star}<button class="sec" onclick="reset()">Сбросить</button>`;
-  }else if(ph==='search')el.innerHTML=`<div class="row"><div class="radar"><span>🚕</span></div><div><b style="font-size:18px">Ищем водителя</b><p class="hint">${fmt(order.price)} · ${T[order.tariff].n}${order.bonus?' (+'+order.bonus+' ₸ от вас)':''}</p></div></div>
-    ${noDrivers?'<p class="hint">Сейчас нет водителей на линии, заказ будет ждать до 15 минут.</p>':''}
-    <div class="bump"><span>Долго нет машины? Предложите больше, заказ станет заметнее.</span><div class="chips"><button class="chip" onclick="raise(50)">+50 ₸</button><button class="chip" onclick="raise(100)">+100 ₸</button></div></div>
+      <button class="cta" onclick="orderTaxi()">Заказать ${T[tar].n} · ${fmt(price(tar))}</button>${chipRow?'':star}<button class="sec" onclick="reset()">Сбросить</button>`;
+  }else if(ph==='search')el.innerHTML=`<div class="h1">Ищем водителя</div><div class="searchbar"></div>
+    <p class="hint">${fmt(order.price)} · ${T[order.tariff].n}${order.bonus?' (+'+order.bonus+' ₸ от вас)':''}${noDrivers?'<br>Сейчас нет водителей на линии, заказ будет ждать до 15 минут.':''}</p>
+    <div class="bump"><span>Долго нет машины? Предложите больше, заказ станет заметнее.</span><div class="chips"><button class="chip" style="background:var(--card)" onclick="raise(50)">+50 ₸</button><button class="chip" style="background:var(--card)" onclick="raise(100)">+100 ₸</button></div></div>
     <button class="sec" onclick="cancel()">Отменить заказ</button>`;
-  else if(ph==='come')el.innerHTML=`<b style="font-size:18px">${order.status==='arrived'?'Водитель на месте, выходите':'Водитель едет к вам'}</b>${etaText()}${stepsHtml()}${drvCard()}<button class="sec" onclick="cancel()">Отменить поездку</button>`;
-  else if(ph==='ride')el.innerHTML=`<b style="font-size:18px">Едем к точке назначения</b>${stepsHtml()}${drvCard()}<p class="hint">К оплате: ${fmt(order.price)}, водителю наличными или переводом.</p>`;
-  else el.innerHTML=`<div class="row"><div class="check">✓</div><div><div class="big">Приехали</div><p class="hint">${order.dist.toFixed(1)} км · ${fmt(order.price)}</p></div></div>
-    <p class="hint">${esc(aA||'Точка А')} → ${esc(aB||'Точка Б')}</p>
-    ${order.rated?`<p class="hint" style="text-align:center">Спасибо за оценку: <span class="rate">${'★'.repeat(order.rated)}</span></p>`:`<p class="hint" style="text-align:center">Как прошла поездка?</p><div class="stars">${[1,2,3,4,5].map(n=>`<button aria-label="${n}" onclick="rate(${n})">★</button>`).join('')}</div>`}
+  else if(ph==='come')el.innerHTML=`<div class="h1">${headline()}</div>${stepsHtml()}${drvCard()}<button class="sec" onclick="cancel()">Отменить поездку</button>`;
+  else if(ph==='ride')el.innerHTML=`<div class="h1">${headline()}</div>${stepsHtml()}${drvCard()}<p class="hint">К оплате: ${fmt(order.price)}, водителю наличными или переводом.</p>`;
+  else el.innerHTML=`<div class="row"><div class="check">✓</div><div class="h1">Приехали</div></div>
+    <div class="fare">${fmt(order.price)}</div><p class="hint">${esc(aA||'Точка А')} → ${esc(aB||'Точка Б')} · ${order.dist.toFixed(1)} км</p>
+    ${order.rated?`<p class="hint" style="text-align:center">Спасибо за оценку: <span class="rate">${'★'.repeat(order.rated)}</span></p>`:`<p class="hint" style="text-align:center">Как прошла поездка?</p><div class="stars">${[1,2,3,4,5].map(n=>`<button aria-label="${n}" onclick="rate(${n})">☆</button>`).join('')}</div>`}
     <button class="cta" onclick="reset()">Новая поездка</button>`;
 }
 </script>
