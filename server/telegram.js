@@ -33,16 +33,21 @@ function createBot(ctx) {
     if (o.status === 'accepted' || o.status === 'arrived') kb.push([{ text: 'Отказаться', callback_data: 'rel:' + o.id }]);
     return { text, kb };
   }
+  const newText = o => `<b>Новый заказ</b>\n${esc(o.from.address || 'Точка отправления')} → ${esc(o.to.address || 'Точка назначения')}\n${money(o.price)}${o.bonus ? ` (+${o.bonus} ₸ к цене)` : ''} · ${o.dist.toFixed(1)} км`;
   const track = (o, chat, r) => { (o.tgMsgs = o.tgMsgs || []).push({ chat, id: r.message_id }); ctx.save(); };
 
   /* ---- то, что вызывает сервер ---- */
   function notifyNew(o, excludeId) {
     if (!enabled) return;
-    const text = `<b>Новый заказ</b>\n${esc(o.from.address || 'Точка отправления')} → ${esc(o.to.address || 'Точка назначения')}\n${money(o.price)} · ${o.dist.toFixed(1)} км`;
+    const text = newText(o);
     for (const d of Object.values(ctx.db.drivers)) {
       if (!d.tgChat || d.tgOn === false || d.blocked || d.id === excludeId || ctx.activeOf(d)) continue;
       send(d.tgChat, text, [[{ text: 'Принять', callback_data: 'acc:' + o.id }]]).then(r => track(o, d.tgChat, r)).catch(e => console.error('Telegram:', e.message));
     }
+  }
+  function refreshNew(o) {
+    if (!enabled) return;
+    for (const m of o.tgMsgs || []) edit(m.chat, m.id, newText(o), [[{ text: 'Принять', callback_data: 'acc:' + o.id }]]);
   }
   function closeOrder(o, text, exceptChat) {
     if (!enabled) return;
@@ -130,7 +135,7 @@ function createBot(ctx) {
     call('getMe').then(r => { username = username || r.username || ''; console.log('Telegram-бот подключён: @' + username); }).catch(e => console.error('Telegram:', e.message));
     loop();
   }
-  return { enabled, start, notifyNew, closeOrder, showCard, say, linkCode, username: () => username };
+  return { enabled, start, notifyNew, refreshNew, closeOrder, showCard, say, linkCode, username: () => username };
 }
 
 module.exports = { createBot };

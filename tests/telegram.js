@@ -24,6 +24,7 @@ const press = (chat, msgId, data) => queue.push({ update_id: ++uid, callback_que
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
   const PORT = 3600 + Math.floor(Math.random() * 300), BASE = 'http://127.0.0.1:' + PORT;
   const DATA = path.join(os.tmpdir(), 'zhol-tg-' + process.pid + '.json');
+  for (const f of [DATA, DATA + '.tmp']) try { fs.unlinkSync(f); } catch (e) { }
   const srv = spawn('node', [path.join(__dirname, '..', 'server', 'server.js')], { env: Object.assign({}, process.env, { PORT, DATA_FILE: DATA, ADMIN_TOKEN: 'adm', TELEGRAM_BOT_TOKEN: 'T', TELEGRAM_API_BASE: 'http://127.0.0.1:' + fake.address().port }), stdio: 'inherit' });
   const call = async (method, p, body, token) => {
     const r = await fetch(BASE + p, { method, headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: body ? JSON.stringify(body) : undefined });
@@ -52,6 +53,10 @@ const press = (chat, msgId, data) => queue.push({ update_id: ++uid, callback_que
     assert.ok(!/999 88 77/.test(n1.p.text), 'телефона в рассылке нет');
     assert.ok(/&lt;1&gt;/.test(n1.p.text), 'адрес экранирован');
     assert.strictEqual(n1.p.reply_markup.inline_keyboard[0][0].callback_data, 'acc:' + o.id);
+
+    // повышение цены обновляет сообщения у водителей
+    assert.strictEqual((await call('POST', `/api/orders/${o.id}/raise`, { add: 100 })).code, 200);
+    await waitFor(() => edited(111, /\+100/), 'цена обновлена в боте');
 
     // первый принимает, второй опаздывает
     press(111, n1.result.message_id, 'acc:' + o.id);
@@ -105,5 +110,5 @@ const press = (chat, msgId, data) => queue.push({ update_id: ++uid, callback_que
     assert.strictEqual((await fetch(BASE + '/admin/')).status, 200, 'страница диспетчера');
     console.log('Telegram и диспетчер: проверки пройдены');
   } catch (e) { console.error('ПРОВАЛ:', e.message); process.exitCode = 1; }
-  finally { srv.kill(); fake.close(); try { fs.unlinkSync(DATA); } catch (e) { } process.exit(process.exitCode || 0); }
+  finally { await new Promise(r => { srv.on('exit', r); srv.kill(); }); fake.close(); for (const f of [DATA, DATA + '.tmp']) try { fs.unlinkSync(f); } catch (e) { } process.exit(process.exitCode || 0); }
 })();

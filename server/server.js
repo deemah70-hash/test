@@ -73,13 +73,27 @@ const driverLoc = d => (d.loc && Date.now() - d.loc.t < 60000 ? { lat: d.loc.lat
 const forPassenger = o => {
   const d = o.driverId && db.drivers[o.driverId];
   return {
-    id: o.id, status: o.status, price: o.price, dist: o.dist, dur: o.dur, tariff: o.tariff, from: o.from, to: o.to,
-    driver: d ? { name: d.name, car: d.car, plate: d.plate, phone: d.phone, loc: driverLoc(d) } : null
+    id: o.id, status: o.status, price: o.price, dist: o.dist, dur: o.dur, tariff: o.tariff, from: o.from, to: o.to, bonus: o.bonus || 0, rated: o.rating || 0,
+    driver: d ? { name: d.name, car: d.car, plate: d.plate, phone: d.phone, loc: driverLoc(d), rating: ratingOf(d) } : null
   };
 };
 const forDriverList = o => ({ id: o.id, price: o.price, dist: o.dist, dur: o.dur, tariff: o.tariff, from: o.from, to: o.to, created: o.created });
 const forDriverActive = o => Object.assign(forDriverList(o), { status: o.status, phone: o.phone });
 const activeOf = d => Object.values(db.orders).find(o => o.driverId === d.id && DRIVER_ACTIVE.includes(o.status));
+const ratingOf = d => {
+  const r = Object.values(db.orders).filter(o => o.driverId === d.id && o.rating);
+  return r.length ? { avg: +(r.reduce((x, o) => x + o.rating, 0) / r.length).toFixed(1), count: r.length } : null;
+};
+function statsOf(d) {
+  const t0 = dayStart(), w0 = t0 - 6 * 86400000, t = { count: 0, sum: 0 }, w = { count: 0, sum: 0 };
+  for (const o of Object.values(db.orders)) {
+    if (o.driverId !== d.id || o.status !== 'done') continue;
+    const at = o.updated || o.created;
+    if (at >= t0) { t.count++; t.sum += o.price; }
+    if (at >= w0) { w.count++; w.sum += o.price; }
+  }
+  return { today: t, week: w, rating: ratingOf(d) };
+}
 const driversOnline = () => Object.values(db.drivers).filter(d => d.seen && Date.now() - d.seen < 30000 && !d.blocked).length;
 
 /* ---------- действия над заказами (общие для приложения, бота и диспетчера) ---------- */
@@ -166,7 +180,7 @@ function overview() {
   const t0 = dayStart(), all = Object.values(db.orders), today = all.filter(o => o.created >= t0), done = today.filter(o => o.status === 'done');
   const drivers = Object.values(db.drivers).map(d => ({
     id: d.id, name: d.name, phone: d.phone, car: d.car, plate: d.plate, online: !!(d.seen && Date.now() - d.seen < 30000),
-    blocked: !!d.blocked, tg: !!d.tgChat, busy: !!activeOf(d), doneTotal: all.filter(o => o.driverId === d.id && o.status === 'done').length
+    blocked: !!d.blocked, tg: !!d.tgChat, busy: !!activeOf(d), rating: ratingOf(d), doneTotal: all.filter(o => o.driverId === d.id && o.status === 'done').length
   }));
   const view = o => { const d = o.driverId && db.drivers[o.driverId]; return { id: o.id, status: o.status, price: o.price, dist: o.dist, created: o.created, phone: o.phone, from: o.from.address, to: o.to.address, driver: d ? d.name : null }; };
   const act = all.filter(o => ACTIVE.includes(o.status));
@@ -213,13 +227,30 @@ async function api(req, res, p, q) {
     bot.notifyNew(o);
     return send(res, 201, Object.assign(forPassenger(o), { driversOnline: driversOnline() }));
   }
-  if ((m = /^\/api\/orders\/([a-f0-9]{24})(\/cancel)?$/.exec(p))) {
+  if ((m = /^\/api\/orders\/([a-f0-9]{24})(?:\/(cancel|rate|raise))?$/.exec(p))) {
     const o = db.orders[m[1]];
     if (!o) return fail(res, 404, 'Заказ не найден');
     if (M === 'GET' && !m[2]) return send(res, 200, forPassenger(o));
-    if (M === 'POST' && m[2]) {
+    if (M === 'POST' && m[2] === 'cancel') {
       if (!['searching', 'accepted', 'arrived'].includes(o.status)) return fail(res, 409, 'Заказ уже нельзя отменить');
       cancelOrder(o); return send(res, 200, forPassenger(o));
+    }
+    if (M === 'POST' && m[2] === 'rate') {
+      const b = await readBody(req);
+      if (!Number.isInteger(b.stars) || b.stars < 1 || b.stars > 5) return fail(res, 400, 'Оценка от 1 до 5');
+      if (o.status !== 'done') return fail(res, 409, 'Оценить можно только завершённую поездку');
+      if (o.rating) return fail(res, 409, 'Вы уже оценили эту поездку');
+      o.rating = b.stars; save(); return send(res, 200, forPassenger(o));
+    }
+    if (M === 'POST' && m[2] === 'raise') {
+      const b = await readBody(req);
+      if (!Number.isInteger(b.add) || b.add < 50 || b.add > 500 || b.add % 50) return fail(res, 400, 'Повысить можно на 50, 100 и так далее до 500 ₸');
+      if (o.status !== 'searching') return fail(res, 409, 'Цену можно повысить, пока ищется водитель');
+      if (limited('raise:' + o.id, 10, 600000)) return fail(res, 429, 'Слишком часто');
+      if ((o.bonus || 0) + b.add > 500) return fail(res, 409, 'Больше 500 ₸ добавить нельзя');
+      o.bonus = (o.bonus || 0) + b.add; o.price += b.add; save();
+      bot.refreshNew(o);
+      return send(res, 200, forPassenger(o));
     }
   }
 
@@ -259,7 +290,7 @@ async function api(req, res, p, q) {
       const a = activeOf(d);
       const orders = Object.values(db.orders).filter(o => o.status === 'searching').sort((x, y) => x.created - y.created).slice(0, 20).map(forDriverList);
       return send(res, 200, {
-        me: { name: d.name, car: d.car, plate: d.plate, phone: d.phone, tg: { enabled: bot.enabled, linked: !!d.tgChat, on: d.tgOn !== false } },
+        me: { name: d.name, car: d.car, plate: d.plate, phone: d.phone, stats: statsOf(d), tg: { enabled: bot.enabled, linked: !!d.tgChat, on: d.tgOn !== false } },
         active: a ? forDriverActive(a) : null, orders: a ? [] : orders
       });
     }

@@ -3,6 +3,7 @@
 const { spawn } = require('child_process'), assert = require('assert'), os = require('os'), path = require('path'), fs = require('fs');
 const PORT = 3100 + Math.floor(Math.random() * 500), BASE = 'http://127.0.0.1:' + PORT;
 const DATA = path.join(os.tmpdir(), 'zhol-test-' + process.pid + '.json');
+for (const f of [DATA, DATA + '.tmp']) try { fs.unlinkSync(f); } catch (e) { }
 const srv = spawn('node', [path.join(__dirname, '..', 'server', 'server.js')], { env: Object.assign({}, process.env, { PORT, DATA_FILE: DATA, DRIVER_INVITE: 'kod' }), stdio: 'inherit' });
 
 async function call(method, p, body, token) {
@@ -64,6 +65,24 @@ const order = (extra) => Object.assign({ phone: '+7 701 111 22 33', tariff: 0, d
   await call('POST', `/api/driver/orders/${id3}/release`, {}, tok);
   assert.strictEqual((await call('GET', '/api/orders/' + id3)).json.status, 'searching', 'после отказа заказ снова в поиске');
 
+  // оценка поездки, статистика водителя, повышение цены
+  assert.strictEqual((await call('POST', `/api/orders/${id3}/rate`, { stars: 5 })).code, 409, 'оценить можно только завершённую');
+  assert.strictEqual((await call('POST', `/api/orders/${id}/rate`, { stars: 9 })).code, 400, 'оценка от 1 до 5');
+  assert.strictEqual((await call('POST', `/api/orders/${id}/rate`, { stars: 4 })).code, 200);
+  assert.strictEqual((await call('POST', `/api/orders/${id}/rate`, { stars: 5 })).code, 409, 'второй раз нельзя');
+  r = await call('GET', '/api/driver/state', null, tok);
+  assert.strictEqual(r.json.me.stats.today.count, 1); assert.ok(r.json.me.stats.today.sum >= 500, 'заработок за сегодня');
+  assert.deepStrictEqual(r.json.me.stats.rating, { avg: 4, count: 1 });
+  const base = (await call('GET', '/api/orders/' + id3)).json.price;
+  r = await call('POST', `/api/orders/${id3}/raise`, { add: 100 });
+  assert.strictEqual(r.code, 200); assert.strictEqual(r.json.price, base + 100); assert.strictEqual(r.json.bonus, 100);
+  assert.strictEqual((await call('POST', `/api/orders/${id3}/raise`, { add: 30 })).code, 400, 'шаг 50');
+  assert.strictEqual((await call('POST', `/api/orders/${id3}/raise`, { add: 500 })).code, 409, 'потолок повышения');
+  assert.strictEqual((await call('GET', '/api/driver/state', null, tok)).json.orders[0].price, base + 100, 'водитель видит новую цену');
+  await call('POST', `/api/driver/orders/${id3}/accept`, {}, tok);
+  assert.strictEqual((await call('POST', `/api/orders/${id3}/raise`, { add: 50 })).code, 409, 'после принятия цену не поднять');
+  assert.strictEqual((await call('GET', '/api/orders/' + id3)).json.driver.rating.avg, 4, 'пассажир видит оценку водителя');
+
   // статика
   r = await fetch(BASE + '/'); assert.strictEqual(r.status, 200);
   r = await fetch(BASE + '/driver/'); assert.strictEqual(r.status, 200);
@@ -71,4 +90,4 @@ const order = (extra) => Object.assign({ phone: '+7 701 111 22 33', tariff: 0, d
   r = await fetch(BASE + '/..%2fserver%2fserver.js'); assert.notStrictEqual(r.status, 200, 'выход за папку запрещён');
 
   console.log('Все проверки пройдены');
-})().catch(e => { console.error('ПРОВАЛ:', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); try { fs.unlinkSync(DATA); } catch (e) { } });
+})().catch(e => { console.error('ПРОВАЛ:', e.message); process.exitCode = 1; }).finally(async () => { await new Promise(r => { srv.on('exit', r); srv.kill(); }); for (const f of [DATA, DATA + '.tmp']) try { fs.unlinkSync(f); } catch (e) { } });
