@@ -4,47 +4,66 @@
 <meta charset="utf-8">
 <title>Жол — водитель</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#12263a">
+<meta name="theme-color" content="#0c1210">
+<meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap">
 <style>
-:root{--ink:#12263a;--mute:#5b6f80;--y:#ffc20e;--line:#d9e3ea;--bg:#eef3f6;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+:root{--bg:#0c1210;--card:#16211d;--card2:#1c2a25;--ink:#eaf3ef;--mute:#8aa196;--line:#243630;--g:#19c79a;--gd:#12ae86;--amber:#ffb400;--red:#ff6b5e;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.4 Onest,system-ui,sans-serif;min-height:100vh}
-.wrap{max-width:520px;margin:0 auto;padding:calc(var(--sat) + 12px) 14px calc(var(--sab) + 24px);display:flex;flex-direction:column;gap:12px}
-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
-header h1{margin:0;font-size:20px;font-weight:800}
-.card{background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+button,input{font-family:inherit}
+.wrap{max-width:520px;margin:0 auto;padding:calc(var(--sat) + 12px) 14px calc(var(--sab) + 110px);display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:center;gap:12px}
+.ava{width:44px;height:44px;border-radius:50%;background:var(--g);color:#06241c;display:grid;place-items:center;font-size:20px;font-weight:800;flex:none}
+.who{flex:1;min-width:0}.who b{display:block;font-size:17px}.who span{color:var(--mute);font-size:13px}
+.pill{display:flex;align-items:center;gap:8px;border:0;border-radius:24px;background:var(--card2);color:var(--mute);font:600 14px Onest,sans-serif;padding:8px 8px 8px 14px;cursor:pointer}
+.pill i{width:40px;height:24px;border-radius:12px;background:var(--line);position:relative;transition:.2s}
+.pill i:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.pill.on{color:var(--g)}.pill.on i{background:var(--g)}.pill.on i:after{left:19px}
+.tiles{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:10px}
+.tile{background:var(--card);border-radius:16px;padding:12px}
+.tile b{display:block;font-size:20px;font-weight:800}.tile span{color:var(--mute);font-size:12px}
+.tile.g b{color:var(--g)}
+.week{color:var(--mute);font-size:13px;margin:-4px 2px 0}
+.card{background:var(--card);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
 .hint{color:var(--mute);margin:0}
-input{font:inherit;font-size:16px;border:2px solid var(--line);border-radius:12px;padding:12px;width:100%;color:inherit;background:#fff}
-input:focus{outline:none;border-color:var(--y)}
-.cta{border:0;border-radius:14px;background:var(--y);color:var(--ink);font:800 17px Onest,sans-serif;padding:15px;cursor:pointer;text-align:center;text-decoration:none;display:block}
-.cta:disabled{opacity:.45}
-.ghost{border:2px solid var(--line);background:#fff;color:inherit;border-radius:14px;font:600 15px Onest,sans-serif;padding:12px;cursor:pointer;text-align:center;text-decoration:none;display:block}
-.link{background:none;border:0;color:var(--mute);font:inherit;text-decoration:underline;cursor:pointer;padding:4px}
-.sw{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
-.sw i{width:50px;height:30px;border-radius:15px;background:var(--line);position:relative;transition:.2s}
-.sw i:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
-.sw.on i{background:#2e9e5b}.sw.on i:after{left:23px}
-.price{font-size:22px;font-weight:800}
-.pt{display:flex;gap:10px;align-items:flex-start}
-.pt i{width:12px;height:12px;border-radius:50%;border:3px solid var(--ink);margin-top:5px;flex:none}
-.pt i.a{background:var(--y)}.pt i.b{background:var(--ink)}
-.st{display:inline-block;background:#fff8dc;border:2px solid var(--y);border-radius:10px;padding:2px 10px;font-weight:600;align-self:flex-start}
-.err{color:#b3261e;margin:0}
-.toast{position:fixed;left:50%;bottom:calc(var(--sab) + 20px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:9px 14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+.empty{text-align:center;padding:30px 16px}.empty .em{font-size:42px}.empty b{display:block;font-size:17px;margin:6px 0}
+input{font:inherit;font-size:16px;border:2px solid var(--line);border-radius:14px;padding:13px;width:100%;color:inherit;background:var(--card2)}
+input:focus{outline:none;border-color:var(--g)}
+.cta{border:0;border-radius:18px;background:var(--g);color:#06241c;font:800 17px Onest,sans-serif;padding:16px;cursor:pointer;text-align:center;text-decoration:none;display:block;width:100%}
+.cta:active{background:var(--gd)}
+.sec{border:2px solid var(--line);background:none;color:var(--ink);border-radius:16px;font:600 15px Onest,sans-serif;padding:12px;cursor:pointer;text-align:center;text-decoration:none;display:block}
+.link{background:none;border:0;color:var(--mute);font:inherit;text-decoration:underline;cursor:pointer;padding:6px;align-self:center}
+.price{font-size:26px;font-weight:800}.price small{font-size:14px;font-weight:400;color:var(--mute)}
+.pts{display:flex;flex-direction:column;gap:8px;position:relative}
+.pt{display:flex;gap:12px;align-items:flex-start}
+.pt i{width:16px;height:16px;border-radius:50%;border:5px solid var(--g);margin-top:3px;flex:none;background:var(--card)}
+.pt i.b{border-radius:4px;border-color:var(--ink)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--card2);border-radius:12px;padding:3px 10px;color:var(--mute);font-size:13px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.st{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mute)}
+.st i{height:5px;border-radius:3px;background:var(--line)}.st.on{color:var(--ink)}.st.on i{background:var(--g)}
+.dock{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--bg) 28%);padding:28px 14px calc(var(--sab) + 12px)}
+.dock>div{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:6px}
+.err{color:var(--red);margin:0}
+.logo{width:56px;height:56px;border-radius:18px;background:var(--g);color:#06241c;display:grid;place-items:center;font-size:30px;font-weight:800;margin:30px auto 0}
+.center{text-align:center}
+.toast{position:fixed;left:50%;top:calc(var(--sat) + 14px);transform:translateX(-50%);background:var(--ink);color:#0c1210;border-radius:12px;padding:9px 14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center;z-index:5}
 .toast.on{opacity:1}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
+<div id="dock"></div>
 <div class="toast" id="t"></div>
 <script>
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let tok=localStorage.dtok||'',online=localStorage.donline==='1',reg=false,S=null,myLoc=null,poll=0,watch=null,lastSend=0,authErr='',known=new Set();
+let tok=localStorage.dtok||'',online=localStorage.donline==='1',reg=false,S=null,myLoc=null,poll=0,watch=null,lastSend=0,authErr='',known=new Set(),actx=null,wl=null;
 
 function toast(s){const e=$('#t');e.textContent=s;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)}
 async function api(p,body){
@@ -57,7 +76,8 @@ async function api(p,body){
 
 /* ---------- вход ---------- */
 function authView(){
-  $('#app').innerHTML=`<header><h1>Жол · водитель</h1></header>
+  $('#dock').innerHTML='';
+  $('#app').innerHTML=`<div class="logo">Ж</div><div class="center"><b style="font-size:22px">Жол · водитель</b><p class="hint">Такси Кандыагаш</p></div>
   <div class="card">
     ${reg?'<input id="name" placeholder="Имя" autocomplete="name"><input id="car" placeholder="Машина (марка, цвет)"><input id="plate" placeholder="Госномер" autocapitalize="characters">':''}
     <input id="phone" type="tel" placeholder="Телефон" autocomplete="tel">
@@ -96,7 +116,6 @@ function startGeo(){
   },()=>toast('Нет доступа к геопозиции. Нужен https и разрешение.'),{enableHighAccuracy:true,maximumAge:3000});
 }
 function stopGeo(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}}
-let actx=null,wl=null;
 function beep(){
   try{
     const o=actx.createOscillator(),g=actx.createGain();
@@ -129,48 +148,40 @@ async function tick(){
 const km=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const ya=(a,b)=>`https://yandex.kz/maps/?rtext=${a?a.lat+','+a.lng:''}~${b.lat},${b.lng}&rtt=auto`;
 const LBL={accepted:'Едете к пассажиру',arrived:'Ждёте пассажира',riding:'В поездке'};
+const FILL={accepted:1,arrived:2,riding:3};
 const NEXT={accepted:['arrived','Я на месте'],arrived:['riding','Начать поездку'],riding:['done','Завершить поездку']};
 
-function pts(o){return `<div class="pt"><i class="a"></i><div>${esc(o.from.address)||'Точка отправления'}</div></div><div class="pt"><i class="b"></i><div>${esc(o.to.address)||'Точка назначения'}</div></div>`}
+function pts(o){return `<div class="pts"><div class="pt"><i></i><div>${esc(o.from.address)||'Точка отправления'}</div></div><div class="pt"><i class="b"></i><div>${esc(o.to.address)||'Точка назначения'}</div></div></div>`}
 function render(){
   if(!tok){authView();return}
-  if(!S){$('#app').innerHTML='<p class="hint">Загрузка…</p>';return}
-  let h=`<header><h1>${esc(S.me.name)}</h1><label class="sw ${online?'on':''}" onclick="toggle()"><span>${online?'На линии':'Офлайн'}</span><i></i></label></header>`;
-  const st=S.me.stats;
-  if(st)h+=`<div class="card"><b>Сегодня: ${st.today.count} поезд. · ${fmt(st.today.sum)}</b><span class="hint">За 7 дней: ${st.week.count} поезд. · ${fmt(st.week.sum)}${st.rating?' · оценка ★ '+st.rating.avg+' ('+st.rating.count+')':''}</span></div>`;
+  if(!S){$('#app').innerHTML='<p class="hint center">Загрузка…</p>';return}
+  const m=S.me,st=m.stats;
+  let h=`<header><div class="ava">${esc((m.name||'?').charAt(0).toUpperCase())}</div><div class="who"><b>${esc(m.name)}</b><span>${esc(m.car)} · ${esc(m.plate)}</span></div>
+    <button class="pill ${online?'on':''}" onclick="toggle()"><span>${online?'На линии':'Офлайн'}</span><i></i></button></header>`;
+  if(st)h+=`<div class="tiles"><div class="tile g"><b>${fmt(st.today.sum)}</b><span>заработано сегодня</span></div><div class="tile"><b>${st.today.count}</b><span>поездок</span></div><div class="tile"><b>${st.rating?'★ '+st.rating.avg:'—'}</b><span>${st.rating?st.rating.count+' оценок':'нет оценок'}</span></div></div>
+    <p class="week">За 7 дней: ${st.week.count} поездок · ${fmt(st.week.sum)}</p>`;
+  let dock='';
   if(S.active){
     const o=S.active,nx=NEXT[o.status];
-    h+=`<div class="card"><span class="st">${LBL[o.status]}</span>${pts(o)}
-      <div class="price">${fmt(o.price)} <span class="hint" style="font-size:14px;font-weight:400">· ${o.dist.toFixed(1)} км</span></div>
-      <a class="ghost" href="tel:${esc(o.phone)}">Позвонить пассажиру: ${esc(o.phone)}</a>
-      <a class="ghost" target="_blank" rel="noopener" href="${ya(o.status==='riding'?null:myLoc,o.status==='riding'?o.to:o.from)}">Открыть маршрут в Яндекс Картах</a>
-      <button class="cta" onclick="step('${o.id}','${nx[0]}')">${nx[1]}</button>
-      ${o.status!=='riding'?`<button class="link" onclick="release('${o.id}')">Отказаться от заказа</button>`:''}
-    </div>`;
+    h+=`<div class="card"><b style="font-size:18px">${LBL[o.status]}</b>
+      <div class="steps">${['К пассажиру','На месте','В поездке'].map((t,i)=>`<div class="st ${i<FILL[o.status]?'on':''}"><i></i><span>${t}</span></div>`).join('')}</div>
+      ${pts(o)}
+      <div class="price">${fmt(o.price)} <small>· ${o.dist.toFixed(1)} км</small></div>
+      <a class="sec" href="tel:${esc(o.phone)}">📞 Пассажир: ${esc(o.phone)}</a>
+      <a class="sec" target="_blank" rel="noopener" href="${ya(o.status==='riding'?null:myLoc,o.status==='riding'?o.to:o.from)}">🧭 Маршрут в Яндекс Картах</a></div>`;
+    dock=`<div class="dock"><div><button class="cta" onclick="step('${o.id}','${nx[0]}')">${nx[1]}</button>${o.status!=='riding'?`<button class="link" onclick="release('${o.id}')">Отказаться от заказа</button>`:''}</div></div>`;
   }else if(!online){
-    h+='<div class="card"><b>Вы не на линии</b><p class="hint">Включите переключатель справа вверху, чтобы получать заказы. Телефон должен разрешить доступ к геопозиции, иначе пассажир не увидит вашу машину.</p></div>';
+    h+='<div class="card empty"><div class="em">😴</div><b>Вы не на линии</b><p class="hint">Включите переключатель справа вверху, чтобы получать заказы. Разрешите доступ к геопозиции, иначе пассажир не увидит вашу машину.</p></div>';
   }else if(!S.orders.length){
-    h+='<div class="card"><b>Ждём заказы…</b><p class="hint">Новые заказы появятся здесь сами.</p></div>';
+    h+='<div class="card empty"><div class="em">🚕</div><b>Ждём заказы</b><p class="hint">Новые заказы появятся здесь сами, телефон подаст сигнал.</p></div>';
   }else{
     h+=S.orders.map(o=>{
-      const d=myLoc?`<span class="hint">до пассажира ${km(myLoc,o.from).toFixed(1)} км</span>`:'';
-      return `<div class="card">${pts(o)}<div class="price">${fmt(o.price)} <span class="hint" style="font-size:14px;font-weight:400">· ${o.dist.toFixed(1)} км · ~${o.dur} мин</span></div>${d}<button class="cta" onclick="accept('${o.id}')">Принять</button></div>`;
+      const d=myLoc?`<span class="chip">до пассажира ${km(myLoc,o.from).toFixed(1)} км</span>`:'';
+      return `<div class="card"><div class="price">${fmt(o.price)}</div>${pts(o)}<div class="chips"><span class="chip">${o.dist.toFixed(1)} км</span><span class="chip">~${o.dur} мин</span>${d}</div><button class="cta" onclick="accept('${o.id}')">Принять заказ</button></div>`;
     }).join('');
   }
-  if(S.me.tg&&S.me.tg.enabled){
-    h+=S.me.tg.linked
-      ?`<div class="card"><b>Telegram подключён</b><p class="hint">Новые заказы приходят в бот с кнопкой «Принять». В боте: /off выключить, /on включить, /stop отключить.</p></div>`
-      :`<div class="card"><b>Заказы в Telegram</b><p class="hint">Бот пришлёт новый заказ, даже если приложение закрыто, и номер пассажира после принятия.</p><button class="ghost" onclick="tgLink()">Подключить Telegram</button></div>`;
-  }
-  h+=`<button class="link" onclick="logout()">Выйти</button>`;
-  $('#app').innerHTML=h;
-}
-async function tgLink(){
-  try{
-    const r=await api('/api/driver/telegram-link',{});
-    if(r.url)window.open(r.url,'_blank');
-    else alert('Откройте бота в Telegram и отправьте ему команду:\n/start '+r.code+'\nКод действует 15 минут.');
-  }catch(e){toast(e.message)}
+  h+=`<button class="link" onclick="logout()">Выйти из аккаунта</button>`;
+  $('#app').innerHTML=h;$('#dock').innerHTML=dock;
 }
 async function accept(id){try{await api(`/api/driver/orders/${id}/accept`,{});toast('Заказ ваш');tick()}catch(e){toast(e.message);tick()}}
 async function step(id,s){try{await api(`/api/driver/orders/${id}/status`,{status:s});if(s==='done')toast('Поездка завершена');tick()}catch(e){toast(e.message)}}

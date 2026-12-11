@@ -5,41 +5,52 @@
 <title>Жол — диспетчер</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap">
 <style>
-:root{--ink:#12263a;--mute:#5b6f80;--y:#ffc20e;--line:#d9e3ea;--bg:#eef3f6}
+:root{--bg:#eef4f1;--card:#fff;--ink:#0b1f1a;--mute:#5e736c;--line:#dce7e2;--g:#00a67e;--gt:#e3f6ef;--red:#d33a2f;--blue:#1d6fe0;--amber:#b07a00;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1512;--card:#13211c;--ink:#e8f3ee;--mute:#8ca59b;--line:#24362f;--g:#19c79a;--gt:#10332a;--red:#ff7b6e;--blue:#6aa8ff;--amber:#ffc24a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 Onest,system-ui,sans-serif}
+button,input,select{font:inherit}
+.bar{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar>div{max-width:1100px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px}
+.logo{width:30px;height:30px;border-radius:10px;background:var(--g);color:#fff;display:grid;place-items:center}
+.tabs{display:flex;gap:4px;flex:1;flex-wrap:wrap}
+.tab{border:0;background:none;color:var(--mute);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+.tab.on{background:var(--gt);color:var(--g)}
+.live{color:var(--mute);font-size:12px}.live:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--g);margin-right:6px}
 .wrap{max-width:1100px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
-h1{margin:0;font-size:22px;font-weight:800}h2{margin:0 0 8px;font-size:16px}
-header{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
-.stat{background:#fff;border-radius:12px;padding:12px}.stat b{display:block;font-size:24px;font-weight:800}.stat span{color:var(--mute);font-size:13px}
-.box{background:#fff;border-radius:12px;padding:12px;overflow-x:auto}
-table{border-collapse:collapse;width:100%;min-width:640px}
-th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
-th{color:var(--mute);font-weight:600;font-size:12px}
-button,select,input{font:inherit}
-button{border:2px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer}
-button.y{background:var(--y);border-color:var(--y);font-weight:600}
-button.r{color:#b3261e}
-input{border:2px solid var(--line);border-radius:10px;padding:10px;width:100%}
-.tag{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;background:var(--line)}
-.tag.searching{background:#fff3c4}.tag.accepted,.tag.arrived,.tag.riding{background:#cfe8ff}.tag.done{background:#d3f2dc}.tag.cancelled,.tag.expired{background:#f6d4d1}
-.on{color:#1f8a4c;font-weight:600}.off{color:var(--mute)}
-.login{max-width:360px;margin:80px auto;background:#fff;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px}
-.err{color:#b3261e;margin:0}
-.hint{color:var(--mute);margin:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--card);border-radius:16px;padding:14px}.stat b{display:block;font-size:26px;font-weight:800}.stat span{color:var(--mute);font-size:13px}.stat.g b{color:var(--g)}
+.box{background:var(--card);border-radius:16px;padding:14px;overflow-x:auto}
+h2{margin:0 0 10px;font-size:16px}
+table{border-collapse:collapse;width:100%;min-width:680px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--mute);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+tr:last-child td{border-bottom:0}
+button.b,select{border:2px solid var(--line);background:none;color:inherit;border-radius:10px;padding:5px 10px;cursor:pointer}
+button.b.p{background:var(--g);border-color:var(--g);color:#fff;font-weight:600}
+button.b.r{color:var(--red);border-color:var(--red)}
+.tag{display:inline-block;border-radius:8px;padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+.tag.searching{background:#fff0c2;color:#7a5600}.tag.accepted,.tag.arrived,.tag.riding{background:#d6e8ff;color:#154a96}.tag.done{background:#d3f2dc;color:#17663a}.tag.cancelled,.tag.expired{background:#f9d9d5;color:#9c2a20}
+.on{color:var(--g);font-weight:600}.off{color:var(--mute)}.blk{color:var(--red);font-weight:600}
+.login{max-width:360px;margin:12vh auto;background:var(--card);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:12px}
+input{border:2px solid var(--line);border-radius:12px;padding:12px;width:100%;background:none;color:inherit}
+input:focus{outline:none;border-color:var(--g)}
+.err{color:var(--red);margin:0}.hint{color:var(--mute);margin:0}
+.act{white-space:nowrap;display:flex;gap:6px;align-items:center}
 </style>
 </head>
 <body>
-<div class="wrap" id="app"></div>
+<div id="app"></div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
 const ST={searching:'Поиск',accepted:'Едет к клиенту',arrived:'Ждёт клиента',riding:'В поездке',done:'Завершён',cancelled:'Отменён',expired:'Истёк'};
-let tok=sessionStorage.atok||'',D=null,err='',timer=0;
+let tok=sessionStorage.atok||'',D=null,err='',timer=0,tab='orders';
 const hhmm=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 
 async function api(p,body){
@@ -49,32 +60,37 @@ async function api(p,body){
   return j;
 }
 function loginView(){
-  $('#app').innerHTML=`<div class="login"><h1>Диспетчер</h1><input id="t" type="password" placeholder="Токен диспетчера" autocomplete="current-password">${err?`<p class="err">${esc(err)}</p>`:''}<button class="y" onclick="enter()">Войти</button></div>`;
+  $('#app').innerHTML=`<div class="login"><div class="brand"><span class="logo">Ж</span>Жол · диспетчер</div><input id="t" type="password" placeholder="Токен диспетчера" autocomplete="current-password">${err?`<p class="err">${esc(err)}</p>`:''}<button class="b p" style="padding:11px" onclick="enter()">Войти</button></div>`;
   $('#t').addEventListener('keydown',e=>{if(e.key==='Enter')enter()});
 }
 function enter(){tok=$('#t').value.trim();sessionStorage.atok=tok;err='';load(true)}
 function out(){tok='';sessionStorage.removeItem('atok');clearInterval(timer);D=null;loginView()}
+function setTab(t){tab=t;view()}
 async function load(first){
   try{D=await api('/api/admin/overview');err='';view();if(first){clearInterval(timer);timer=setInterval(load,5000)}}
   catch(e){if(e.code===401||e.code===404||e.code===429||first){err=e.message;clearInterval(timer);tok='';sessionStorage.removeItem('atok');loginView()}}
 }
+const orderRow=(o,extra)=>`<tr><td>${hhmm(o.created)}</td><td><span class="tag ${o.status}">${ST[o.status]}</span></td><td>${esc(o.from||'—')} → ${esc(o.to||'—')}</td><td>${o.dist.toFixed(1)} км</td><td>${fmt(o.price)}</td><td>${esc(o.phone)}</td><td>${esc(o.driver||'—')}</td>${extra||''}</tr>`;
 function view(){
   const s=D.stats,free=D.drivers.filter(d=>d.online&&!d.busy&&!d.blocked);
-  const rows=o=>`<tr><td>${hhmm(o.created)}</td><td><span class="tag ${o.status}">${ST[o.status]}</span></td><td>${esc(o.from||'—')} → ${esc(o.to||'—')}</td><td>${o.dist.toFixed(1)} км</td><td>${fmt(o.price)}</td><td>${esc(o.phone)}</td><td>${esc(o.driver||'—')}</td>`;
-  $('#app').innerHTML=`<header><h1>Жол · диспетчер</h1><button onclick="out()">Выйти</button></header>
-  <div class="cards">
+  const tabs=[['orders','Заказы ('+D.active.length+')'],['drivers','Водители ('+s.driversTotal+')'],['history','История']];
+  let body='';
+  if(tab==='orders'){
+    body=`<div class="box"><h2>Активные заказы</h2>${D.active.length?`<table><tr><th>Время</th><th>Статус</th><th>Маршрут</th><th>Путь</th><th>Цена</th><th>Телефон</th><th>Водитель</th><th></th></tr>${D.active.map(o=>orderRow(o,`<td><div class="act"><select id="a${o.id}"><option value="">Назначить…</option>${free.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select><button class="b p" onclick="assign('${o.id}')">ОК</button><button class="b r" onclick="cancel('${o.id}')">Отменить</button></div></td>`)).join('')}</table>`:'<p class="hint">Сейчас заказов нет.</p>'}</div>`;
+  }else if(tab==='drivers'){
+    body=`<div class="box"><h2>Водители</h2>${D.drivers.length?`<table><tr><th>Имя</th><th>Телефон</th><th>Машина</th><th>Номер</th><th>Статус</th><th>Поездок</th><th>Оценка</th><th></th></tr>${D.drivers.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.phone)}</td><td>${esc(d.car)}</td><td>${esc(d.plate)}</td><td class="${d.blocked?'blk':d.online?'on':'off'}">${d.blocked?'Заблокирован':d.busy?'На заказе':d.online?'На линии':'Офлайн'}</td><td>${d.doneTotal}</td><td>${d.rating?'★ '+d.rating.avg+' ('+d.rating.count+')':'—'}</td><td><button class="b ${d.blocked?'':'r'}" onclick="block('${d.id}',${!d.blocked})">${d.blocked?'Разблокировать':'Заблокировать'}</button></td></tr>`).join('')}</table>`:'<p class="hint">Водителей пока нет.</p>'}</div>`;
+  }else{
+    body=`<div class="box"><h2>Последние заказы</h2><table><tr><th>Время</th><th>Статус</th><th>Маршрут</th><th>Путь</th><th>Цена</th><th>Телефон</th><th>Водитель</th></tr>${D.recent.map(o=>orderRow(o)).join('')}</table></div>`;
+  }
+  $('#app').innerHTML=`<div class="bar"><div><div class="brand"><span class="logo">Ж</span>Жол</div><div class="tabs">${tabs.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="setTab('${t[0]}')">${t[1]}</button>`).join('')}</div><span class="live">обновляется само</span><button class="b" onclick="out()">Выйти</button></div></div>
+  <div class="wrap"><div class="cards">
+    <div class="stat g"><b>${fmt(s.revenue)}</b><span>сумма поездок сегодня</span></div>
     <div class="stat"><b>${s.today}</b><span>заказов сегодня</span></div>
     <div class="stat"><b>${s.done}</b><span>выполнено</span></div>
     <div class="stat"><b>${s.cancelled}</b><span>отменено</span></div>
-    <div class="stat"><b>${fmt(s.revenue)}</b><span>сумма поездок</span></div>
     <div class="stat"><b>${s.active}</b><span>сейчас в работе</span></div>
     <div class="stat"><b>${s.driversOnline}/${s.driversTotal}</b><span>водителей на линии</span></div>
-  </div>
-  <div class="box"><h2>Активные заказы</h2>${D.active.length?`<table><tr><th>Время</th><th>Статус</th><th>Маршрут</th><th>Путь</th><th>Цена</th><th>Телефон</th><th>Водитель</th><th></th></tr>${D.active.map(o=>rows(o)+`<td style="white-space:nowrap">
-    <select id="a${o.id}"><option value="">Назначить…</option>${free.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>
-    <button onclick="assign('${o.id}')">ОК</button> <button class="r" onclick="cancel('${o.id}')">Отменить</button></td></tr>`).join('')}</table>`:'<p class="hint">Сейчас заказов нет.</p>'}</div>
-  <div class="box"><h2>Водители</h2>${D.drivers.length?`<table><tr><th>Имя</th><th>Телефон</th><th>Машина</th><th>Номер</th><th>Статус</th><th>Telegram</th><th>Поездок</th><th>Оценка</th><th></th></tr>${D.drivers.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.phone)}</td><td>${esc(d.car)}</td><td>${esc(d.plate)}</td><td class="${d.online?'on':'off'}">${d.blocked?'Заблокирован':d.busy?'На заказе':d.online?'На линии':'Офлайн'}</td><td>${d.tg?'подключён':'—'}</td><td>${d.doneTotal}</td><td>${d.rating?'★ '+d.rating.avg+' ('+d.rating.count+')':'—'}</td><td><button class="${d.blocked?'':'r'}" onclick="block('${d.id}',${!d.blocked})">${d.blocked?'Разблокировать':'Заблокировать'}</button></td></tr>`).join('')}</table>`:'<p class="hint">Водителей пока нет.</p>'}</div>
-  <div class="box"><h2>Последние заказы</h2><table><tr><th>Время</th><th>Статус</th><th>Маршрут</th><th>Путь</th><th>Цена</th><th>Телефон</th><th>Водитель</th></tr>${D.recent.map(o=>rows(o)+'</tr>').join('')}</table></div>`;
+  </div>${body}</div>`;
 }
 async function assign(id){const v=($('#a'+id)||{}).value;if(!v)return;try{await api(`/api/admin/orders/${id}/assign`,{driverId:v});load()}catch(e){alert(e.message)}}
 async function cancel(id){if(!confirm('Отменить заказ?'))return;try{await api(`/api/admin/orders/${id}/cancel`,{});load()}catch(e){alert(e.message)}}

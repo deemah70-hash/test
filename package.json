@@ -5,12 +5,15 @@
   "description": "Такси для Кандыагаша: сервер, приложения пассажира и водителя, панель диспетчера, Telegram-бот",
   "scripts": {
     "start": "node server/server.js",
-    "test": "node tests/e2e.js && node tests/telegram.js && node tests/storage.js"
+    "test": "node tests/e2e.js && node tests/admin.js && node tests/ui.js && node tests/storage.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
     "pg": "^8.11.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.2.0"
   }
 }

@@ -3,7 +3,6 @@
 // Зависимости нужны только для PostgreSQL (pg). Без DATABASE_URL работает на одном файле.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { fileStore, pgStore } = require('./storage');
-const { createBot } = require('./telegram');
 
 const PORT = +process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data.json');
@@ -17,7 +16,7 @@ const ACTIVE = ['searching', 'accepted', 'arrived', 'riding'];
 const DRIVER_ACTIVE = ['accepted', 'arrived', 'riding'];
 
 /* ---------- хранилище: данные в памяти, снимок в файл или PostgreSQL ---------- */
-const db = { orders: {}, drivers: {}, sessions: {}, tgCodes: {} };
+const db = { orders: {}, drivers: {}, sessions: {} };
 let store, dirty = false, saving = false;
 function makeStore() {
   const url = process.env.DATABASE_URL;
@@ -97,48 +96,35 @@ function statsOf(d) {
 const driversOnline = () => Object.values(db.drivers).filter(d => d.seen && Date.now() - d.seen < 30000 && !d.blocked).length;
 
 /* ---------- действия над заказами (общие для приложения, бота и диспетчера) ---------- */
-const bot = createBot({ db, save, activeOf, accept: acceptOrder, advance: advanceOrder, release: releaseOrder });
-
-function acceptOrder(d, o, viaTg) {
+function acceptOrder(d, o) {
   if (d.blocked) return { code: 403, error: 'Аккаунт заблокирован' };
   if (activeOf(d)) return { code: 409, error: 'Сначала завершите текущий заказ' };
   if (o.status !== 'searching') return { code: 409, error: 'Заказ уже занят или отменён' };
   o.status = 'accepted'; o.driverId = d.id; o.updated = Date.now(); save();
-  bot.closeOrder(o, 'Заказ уже занят другим водителем', d.tgChat);
-  if (!viaTg) bot.showCard(d, o);
   return { order: o };
 }
-function advanceOrder(d, o, to, viaTg) {
+function advanceOrder(d, o, to) {
   if (o.driverId !== d.id) return { code: 403, error: 'Это не ваш заказ' };
   const next = { accepted: 'arrived', arrived: 'riding', riding: 'done' }[o.status];
   if (!next || to !== next) return { code: 409, error: 'Неверный порядок статусов' };
   o.status = next; o.updated = Date.now(); save();
-  if (!viaTg) bot.showCard(d, o);
   return { order: o };
 }
 function releaseOrder(d, o) {
   if (o.driverId !== d.id) return { code: 403, error: 'Это не ваш заказ' };
   if (!['accepted', 'arrived'].includes(o.status)) return { code: 409, error: 'Отказаться уже нельзя' };
   o.status = 'searching'; o.driverId = null; save();
-  bot.closeOrder(o, 'Вы отказались от заказа', null);
-  bot.notifyNew(o, d.id);
   return { order: o };
 }
 function cancelOrder(o) {
-  const d = o.driverId && db.drivers[o.driverId];
   o.status = 'cancelled'; o.updated = Date.now(); save();
-  bot.closeOrder(o, 'Заказ отменён', null);
-  if (d) bot.say(d.tgChat, 'Заказ отменён.');
   return { order: o };
 }
 function assignOrder(o, d) {
   if (d.blocked) return { code: 409, error: 'Водитель заблокирован' };
   if (activeOf(d) && activeOf(d).id !== o.id) return { code: 409, error: 'У водителя уже есть заказ' };
   if (!['searching', 'accepted', 'arrived'].includes(o.status)) return { code: 409, error: 'Заказ нельзя назначить' };
-  const prev = o.driverId && db.drivers[o.driverId];
   o.status = 'accepted'; o.driverId = d.id; o.updated = Date.now(); save();
-  bot.closeOrder(o, prev && prev.id !== d.id ? 'Заказ передан другому водителю' : 'Заказ уже занят другим водителем', null);
-  bot.showCard(d, o);
   return { order: o };
 }
 
@@ -148,7 +134,7 @@ setInterval(() => {
   for (const o of Object.values(db.orders)) {
     const age = now - o.created;
     if ((o.status === 'searching' && age > 15 * 60000) || (ACTIVE.includes(o.status) && age > 6 * 3600000)) {
-      o.status = 'expired'; save(); bot.closeOrder(o, 'Заказ устарел', null);
+      o.status = 'expired'; save();
     } else if (!ACTIVE.includes(o.status) && age > 30 * 86400000) { delete db.orders[o.id]; save(); }
   }
 }, 30000).unref();
@@ -180,7 +166,7 @@ function overview() {
   const t0 = dayStart(), all = Object.values(db.orders), today = all.filter(o => o.created >= t0), done = today.filter(o => o.status === 'done');
   const drivers = Object.values(db.drivers).map(d => ({
     id: d.id, name: d.name, phone: d.phone, car: d.car, plate: d.plate, online: !!(d.seen && Date.now() - d.seen < 30000),
-    blocked: !!d.blocked, tg: !!d.tgChat, busy: !!activeOf(d), rating: ratingOf(d), doneTotal: all.filter(o => o.driverId === d.id && o.status === 'done').length
+    blocked: !!d.blocked, busy: !!activeOf(d), rating: ratingOf(d), doneTotal: all.filter(o => o.driverId === d.id && o.status === 'done').length
   }));
   const view = o => { const d = o.driverId && db.drivers[o.driverId]; return { id: o.id, status: o.status, price: o.price, dist: o.dist, created: o.created, phone: o.phone, from: o.from.address, to: o.to.address, driver: d ? d.name : null }; };
   const act = all.filter(o => ACTIVE.includes(o.status));
@@ -221,10 +207,9 @@ async function api(req, res, p, q) {
       price: price(km, t),
       from: Object.assign(from, { address: str(b.from.address) }),
       to: Object.assign(to, { address: str(b.to.address) }),
-      status: 'searching', driverId: null, created: Date.now(), tgMsgs: []
+      status: 'searching', driverId: null, created: Date.now()
     };
     db.orders[o.id] = o; save();
-    bot.notifyNew(o);
     return send(res, 201, Object.assign(forPassenger(o), { driversOnline: driversOnline() }));
   }
   if ((m = /^\/api\/orders\/([a-f0-9]{24})(?:\/(cancel|rate|raise))?$/.exec(p))) {
@@ -249,7 +234,6 @@ async function api(req, res, p, q) {
       if (limited('raise:' + o.id, 10, 600000)) return fail(res, 429, 'Слишком часто');
       if ((o.bonus || 0) + b.add > 500) return fail(res, 409, 'Больше 500 ₸ добавить нельзя');
       o.bonus = (o.bonus || 0) + b.add; o.price += b.add; save();
-      bot.refreshNew(o);
       return send(res, 200, forPassenger(o));
     }
   }
@@ -265,7 +249,7 @@ async function api(req, res, p, q) {
     const pn = normPhone(phone);
     if (Object.values(db.drivers).some(d => d.phoneN === pn)) return fail(res, 409, 'Этот телефон уже зарегистрирован');
     const salt = crypto.randomBytes(16).toString('hex');
-    const d = { id: rid(), name, phone, phoneN: pn, car, plate, salt, pin: hashPin(pin, salt), loc: null, seen: 0, blocked: false, tgChat: null, tgOn: true };
+    const d = { id: rid(), name, phone, phoneN: pn, car, plate, salt, pin: hashPin(pin, salt), loc: null, seen: 0, blocked: false };
     db.drivers[d.id] = d;
     return send(res, 201, { token: issueToken(d), name: d.name });
   }
@@ -290,7 +274,7 @@ async function api(req, res, p, q) {
       const a = activeOf(d);
       const orders = Object.values(db.orders).filter(o => o.status === 'searching').sort((x, y) => x.created - y.created).slice(0, 20).map(forDriverList);
       return send(res, 200, {
-        me: { name: d.name, car: d.car, plate: d.plate, phone: d.phone, stats: statsOf(d), tg: { enabled: bot.enabled, linked: !!d.tgChat, on: d.tgOn !== false } },
+        me: { name: d.name, car: d.car, plate: d.plate, phone: d.phone, stats: statsOf(d) },
         active: a ? forDriverActive(a) : null, orders: a ? [] : orders
       });
     }
@@ -299,10 +283,6 @@ async function api(req, res, p, q) {
       if (!num(b.lat, -90, 90) || !num(b.lng, -180, 180)) return fail(res, 400, 'Неверные координаты');
       d.loc = { lat: b.lat, lng: b.lng, t: Date.now() };
       return send(res, 200, { ok: true });
-    }
-    if (M === 'POST' && p === '/api/driver/telegram-link') {
-      if (!bot.enabled) return fail(res, 404, 'Telegram-бот не настроен');
-      return send(res, 200, bot.linkCode(d));
     }
     if (M === 'POST' && p === '/api/driver/logout') {
       for (const [h, id] of Object.entries(db.sessions)) if (id === d.id) delete db.sessions[h];
@@ -399,8 +379,6 @@ const server = http.createServer(async (req, res) => {
   if (store.init) await store.init();
   const loaded = await store.load();
   if (loaded) Object.assign(db, loaded);
-  db.tgCodes = db.tgCodes || {};
-  console.log('Хранилище: ' + store.kind + (bot.enabled ? ', Telegram-бот включён' : '') + (ADMIN_TOKEN ? ', панель диспетчера включена' : ''));
-  bot.start();
+  console.log('Хранилище: ' + store.kind + (ADMIN_TOKEN ? ', панель диспетчера включена' : ''));
   server.listen(PORT, () => console.log('Жол такси: http://localhost:' + PORT + '  (водители: /driver/, диспетчер: /admin/)'));
 })().catch(e => { console.error('Не удалось запустить сервер:', e.message); process.exit(1); });
