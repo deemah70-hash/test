@@ -1,8 +1,16 @@
 {
   "name": "zhol-taxi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Такси для Кандыагаша: сервер, приложение пассажира и водителя",
-  "scripts": { "start": "node server/server.js", "test": "node tests/e2e.js" },
-  "engines": { "node": ">=18" }
+  "description": "Такси для Кандыагаша: сервер, приложения пассажира и водителя, панель диспетчера, Telegram-бот",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tests/e2e.js && node tests/telegram.js && node tests/storage.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "^8.11.0"
+  }
 }

@@ -139,8 +139,20 @@ function render(){
       return `<div class="card">${pts(o)}<div class="price">${fmt(o.price)} <span class="hint" style="font-size:14px;font-weight:400">· ${o.dist.toFixed(1)} км · ~${o.dur} мин</span></div>${d}<button class="cta" onclick="accept('${o.id}')">Принять</button></div>`;
     }).join('');
   }
+  if(S.me.tg&&S.me.tg.enabled){
+    h+=S.me.tg.linked
+      ?`<div class="card"><b>Telegram подключён</b><p class="hint">Новые заказы приходят в бот с кнопкой «Принять». В боте: /off выключить, /on включить, /stop отключить.</p></div>`
+      :`<div class="card"><b>Заказы в Telegram</b><p class="hint">Бот пришлёт новый заказ, даже если приложение закрыто, и номер пассажира после принятия.</p><button class="ghost" onclick="tgLink()">Подключить Telegram</button></div>`;
+  }
   h+=`<button class="link" onclick="logout()">Выйти</button>`;
   $('#app').innerHTML=h;
+}
+async function tgLink(){
+  try{
+    const r=await api('/api/driver/telegram-link',{});
+    if(r.url)window.open(r.url,'_blank');
+    else alert('Откройте бота в Telegram и отправьте ему команду:\n/start '+r.code+'\nКод действует 15 минут.');
+  }catch(e){toast(e.message)}
 }
 async function accept(id){try{await api(`/api/driver/orders/${id}/accept`,{});toast('Заказ ваш');tick()}catch(e){toast(e.message);tick()}}
 async function step(id,s){try{await api(`/api/driver/orders/${id}/status`,{status:s});if(s==='done')toast('Поездка завершена');tick()}catch(e){toast(e.message)}}

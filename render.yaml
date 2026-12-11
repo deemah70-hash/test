@@ -1,10 +1,11 @@
 # Описание сервиса для Render (New → Blueprint). Значения с sync: false Render спросит при создании.
+# Необязательные настройки (Telegram-бот, база PostgreSQL) добавляются потом в разделе Environment.
 services:
   - type: web
     name: zhol-taxi
     runtime: node
     plan: free
-    buildCommand: echo "зависимостей нет"
+    buildCommand: npm install --omit=dev
     startCommand: npm start
     healthCheckPath: /api/status
     envVars:
@@ -13,6 +14,8 @@ services:
       - key: YANDEX_GEO_KEY
         sync: false
       - key: DRIVER_INVITE
+        sync: false
+      - key: ADMIN_TOKEN
         sync: false
       - key: TRUST_PROXY
         value: "1"
