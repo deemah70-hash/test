@@ -57,6 +57,9 @@ input:focus{outline:none;border-color:var(--ink)}
 .dock{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:30px 16px calc(var(--sab) + 14px)}
 .dock>div{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:6px}
 .err{color:var(--red);margin:0}
+.note{background:var(--card2);border-radius:12px;padding:10px 12px}
+.trip{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.trip:first-child{border-top:0}.trip small{color:var(--mute);display:block}
 .logo{font-size:34px;font-weight:700;letter-spacing:-.02em;text-align:center;margin-top:34px}
 .center{text-align:center}
 .toast{position:fixed;left:50%;top:calc(var(--sat) + 14px);transform:translateX(-50%);background:#fff;color:#000;border-radius:10px;padding:10px 16px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center;z-index:5}
@@ -89,8 +92,9 @@ async function enablePush(register){
   }catch(e){return 'error'}
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register(SW_URL).catch(()=>{});
-let pushState='';
-async function pushNow(){pushState=await enablePush(sub=>api('/api/driver/push',{subscription:sub}));if(pushState==='denied')toast('Разрешите уведомления в настройках, иначе заказы при закрытом приложении не придут');render()}
+let pushState='',tripsOpen=false,trips=null;
+function native(){try{if(window.ZholNative)ZholNative.session(tok||'',!!(tok&&online))}catch(e){}}
+async function pushNow(){if(window.ZholNative){pushState='native';render();return}pushState=await enablePush(sub=>api('/api/driver/push',{subscription:sub}));if(pushState==='denied')toast('Разрешите уведомления в настройках, иначе заказы при закрытом приложении не придут');render()}
 let info={inviteRequired:false};
 fetch('/api/info').then(r=>r.json()).then(j=>{info=j;if(!tok&&reg)authView()}).catch(()=>{});
 let tok=localStorage.dtok||'',online=localStorage.donline==='1',reg=false,S=null,myLoc=null,poll=0,watch=null,lastSend=0,authErr='',known=new Set(),actx=null,wl=null;
@@ -129,11 +133,12 @@ async function doAuth(){
 }
 function logout(silent){
   if(!silent&&tok)fetch('/api/driver/logout',{method:'POST',headers:{Authorization:'Bearer '+tok}}).catch(()=>{});
-  tok='';localStorage.removeItem('dtok');stop();S=null;authView();
+  tok='';localStorage.removeItem('dtok');native();stop();S=null;authView();
 }
 
 /* ---------- работа ---------- */
 function start(){
+  native();
   clearInterval(poll);poll=setInterval(tick,3000);tick();
   if(online){startGeo();keepAwake();if(window.Notification&&Notification.permission==='granted')pushNow()}
 }
@@ -164,7 +169,7 @@ function toggle(){
     try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
     startGeo();keepAwake();pushNow();
   }else{stopGeo();if(wl){wl.release().catch(()=>{});wl=null}}
-  render();tick();
+  native();render();tick();
 }
 async function tick(){
   if(!tok)return;
@@ -197,7 +202,8 @@ function render(){
     h+=`<div class="card"><b style="font-size:20px;font-weight:700">${LBL[o.status]}</b>
       <div class="steps">${['К пассажиру','На месте','В поездке'].map((t,i)=>`<div class="st ${i<FILL[o.status]?'on':''}"><i></i><span>${t}</span></div>`).join('')}</div>
       ${pts(o)}
-      <div class="price">${fmt(o.price)} <small>· ${o.dist.toFixed(1)} км</small></div>
+      <div class="price">${fmt(o.price)} <small>· ${o.dist.toFixed(1)} км · ${o.pay==='transfer'?'оплата переводом':'оплата наличными'}</small></div>
+      ${o.note?`<div class="note">Комментарий: ${esc(o.note)}</div>`:''}
       <a class="sec" href="tel:${esc(o.phone)}">Позвонить пассажиру: ${esc(o.phone)}</a>
       <a class="sec" target="_blank" rel="noopener" href="${ya(o.status==='riding'?null:myLoc,o.status==='riding'?o.to:o.from)}">Маршрут в Яндекс Картах</a></div>`;
     dock=`<div class="dock"><div><button class="cta" onclick="step('${o.id}','${nx[0]}')">${nx[1]}</button>${o.status!=='riding'?`<button class="link" onclick="release('${o.id}')">Отказаться от заказа</button>`:''}</div></div>`;
@@ -211,10 +217,18 @@ function render(){
       return `<div class="card"><div class="price">${fmt(o.price)}</div>${pts(o)}<div class="chips"><span class="chip">${o.dist.toFixed(1)} км</span><span class="chip">~${o.dur} мин</span>${d}</div><button class="cta" onclick="accept('${o.id}')">Принять заказ</button></div>`;
     }).join('');
   }
+  h+=`<button class="link" onclick="toggleTrips()">${tripsOpen?'Скрыть историю':'История поездок'}</button>`+(tripsOpen?tripsHtml():'');
   if(SUP)h+=`<a class="link" style="text-align:center" href="tel:${esc(SUP)}">Поддержка: ${esc(SUP)}</a>`;
   h+=`<button class="link" onclick="logout()">Выйти из аккаунта</button>`;
   $('#app').innerHTML=h;$('#dock').innerHTML=dock;
 }
+function tripsHtml(){
+  if(!trips)return '<div class="card"><p class="hint">Загрузка…</p></div>';
+  if(!trips.length)return '<div class="card"><p class="hint">Завершённых поездок пока нет.</p></div>';
+  return `<div class="card">${trips.map(t=>`<div class="trip"><div>${new Date(t.at).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}<small>${esc(t.from||'—')} → ${esc(t.to||'—')}</small></div><div style="text-align:right"><b>${fmt(t.price)}</b><small>${t.rating?'★ '+t.rating:'без оценки'}</small></div></div>`).join('')}</div>`;
+}
+async function loadTrips(){try{trips=(await api('/api/driver/trips')).trips}catch(e){trips=[]}render()}
+function toggleTrips(){tripsOpen=!tripsOpen;if(tripsOpen){trips=null;loadTrips()}render()}
 async function accept(id){try{await api(`/api/driver/orders/${id}/accept`,{});toast('Заказ ваш');tick()}catch(e){toast(e.message);tick()}}
 async function step(id,s){try{await api(`/api/driver/orders/${id}/status`,{status:s});if(s==='done')toast('Поездка завершена');tick()}catch(e){toast(e.message)}}
 async function release(id){if(!confirm('Отказаться от заказа? Он вернётся в общий список.'))return;try{await api(`/api/driver/orders/${id}/release`,{});tick()}catch(e){toast(e.message)}}

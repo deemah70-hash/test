@@ -2,3 +2,8 @@ passenger/config.js
 data.json
 data.json.tmp
 node_modules
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+*.apk

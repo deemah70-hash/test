@@ -61,6 +61,10 @@ const stubYmaps = w => {
     pas.eval('setPoint([49.4667,57.4167]); setPoint([49.472,57.43]);');
     await waitFor(() => pas.document.querySelectorAll('.tf').length === 2, 'два тарифа');
     assert.ok(/₸/.test(text(pas, '.cta')), 'кнопка заказа с ценой');
+    assert.ok(pas.document.querySelector('#note') && pas.document.querySelectorAll('.chip').length >= 2, 'поле комментария и способы оплаты');
+    pas.document.querySelector('#note').value = 'Подъезд 3, домофон 25';
+    pas.eval("setPay('transfer')");
+    assert.strictEqual(pas.document.querySelector('#note').value, 'Подъезд 3, домофон 25', 'комментарий не теряется при перерисовке');
     pas.document.querySelector('#phone').value = '+7 701 999 88 77';
     pas.eval('orderTaxi()');
     await waitFor(() => pas.document.querySelector('.searchbar'), 'экран поиска водителя');
@@ -75,6 +79,7 @@ const stubYmaps = w => {
     drv.eval(`accept('${id}')`);
     await waitFor(() => /Я на месте/.test(text(drv, '#dock')), 'кнопка статуса у водителя');
     assert.ok(/999 88 77/.test(text(drv, '#app')), 'телефон пассажира у водителя');
+    assert.ok(/Подъезд 3, домофон 25/.test(text(drv, '#app')) && /переводом/.test(text(drv, '#app')), 'комментарий и способ оплаты у водителя');
 
     // пассажир видит водителя
     await pas.eval('tick()');
@@ -89,6 +94,16 @@ const stubYmaps = w => {
     await waitFor(() => /Спасибо за оценку/.test(text(pas, '#p')), 'оценка принята');
     await drv.eval('tick()');
     await waitFor(() => /1\s*поездок|1<\/b><span>поездок/.test(drv.document.querySelector('#app').innerHTML) || /★ 5/.test(text(drv, '#app')), 'статистика и оценка у водителя');
+
+    // история поездок у водителя
+    drv.eval('toggleTrips()');
+    await waitFor(() => /Подъезд|Улица|₸/.test(text(drv, '#app')) && drv.document.querySelectorAll('.trip').length === 1, 'история поездок');
+
+    // страница слежения для близких
+    const share = pas.eval('order.share');
+    const tr = await open('passenger/track.html', w => { w.history.pushState({}, '', '/t/' + share); });
+    await waitFor(() => /Поездка завершена/.test(text(tr, '#p')), 'страница слежения');
+    assert.ok(!/999 88 77/.test(text(tr, '#p')), 'на странице слежения нет телефона');
 
     // диспетчера нет
     assert.strictEqual((await fetch(BASE + '/admin/')).status, 404, 'страницы диспетчера нет');

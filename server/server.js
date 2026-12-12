@@ -20,7 +20,10 @@ const MIN_RATED = 10, MIN_AVG = 3.5, FREEZE_DAYS = 7;          // замороз
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';          // брать IP из X-Forwarded-For (за прокси хостинга)
 const TZ = +(process.env.TZ_OFFSET_HOURS || 5);              // часовой пояс для «сегодня» (Актобе: +5)
 const CITY = { lat: 49.4667, lng: 57.4167, radiusKm: 150 };
-const TARIFFS = [{ b: 350, k: 110, min: 500 }, { b: 450, k: 150, min: 650 }];
+const TARIFFS = [{ n: 'Эконом', b: 350, k: 110, min: 500 }, { n: 'Комфорт', b: 450, k: 150, min: 650 }];
+const envNum = (v, d) => (v === undefined || v === '' || !isFinite(+v) ? d : +v);
+// Ночной тариф: с NIGHT_FROM до NIGHT_TO часов (по местному времени) цена умножается на NIGHT_K. NIGHT_K=1 выключает.
+const NIGHT = { from: envNum(process.env.NIGHT_FROM, 23), to: envNum(process.env.NIGHT_TO, 6), k: envNum(process.env.NIGHT_K, 1.2) };
 const ACTIVE = ['searching', 'accepted', 'arrived', 'riding'];
 const DRIVER_ACTIVE = ['accepted', 'arrived', 'riding'];
 
@@ -62,7 +65,12 @@ function haversine(a, b) {
   const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-const price = (km, t) => Math.max(TARIFFS[t].min, Math.round((TARIFFS[t].b + km * TARIFFS[t].k) / 50) * 50);
+function isNight() {
+  if (NIGHT.k === 1 || NIGHT.from === NIGHT.to) return false;
+  const h = new Date(Date.now() + TZ * 3600000).getUTCHours();
+  return NIGHT.from < NIGHT.to ? h >= NIGHT.from && h < NIGHT.to : h >= NIGHT.from || h < NIGHT.to;
+}
+const price = (km, t) => Math.max(TARIFFS[t].min, Math.round((TARIFFS[t].b + km * TARIFFS[t].k) * (isNight() ? NIGHT.k : 1) / 50) * 50);
 const hits = new Map();
 function limited(key, max, ms) {
   const n = Date.now(), a = (hits.get(key) || []).filter(t => n - t < ms); a.push(n); hits.set(key, a); return a.length > max;
@@ -83,12 +91,12 @@ const driverLoc = d => (d.loc && Date.now() - d.loc.t < 60000 ? { lat: d.loc.lat
 const forPassenger = o => {
   const d = o.driverId && db.drivers[o.driverId];
   return {
-    id: o.id, status: o.status, price: o.price, dist: o.dist, dur: o.dur, tariff: o.tariff, from: o.from, to: o.to, bonus: o.bonus || 0, rated: o.rating || 0,
+    id: o.id, status: o.status, price: o.price, dist: o.dist, dur: o.dur, tariff: o.tariff, from: o.from, to: o.to, bonus: o.bonus || 0, rated: o.rating || 0, pay: o.pay || 'cash', note: o.note || '', share: o.share,
     driver: d ? { name: d.name, car: d.car, plate: d.plate, phone: d.phone, loc: driverLoc(d), rating: ratingOf(d) } : null
   };
 };
 const forDriverList = o => ({ id: o.id, price: o.price, dist: o.dist, dur: o.dur, tariff: o.tariff, from: o.from, to: o.to, created: o.created });
-const forDriverActive = o => Object.assign(forDriverList(o), { status: o.status, phone: o.phone });
+const forDriverActive = o => Object.assign(forDriverList(o), { status: o.status, phone: o.phone, note: o.note || '', pay: o.pay || 'cash' });
 const activeOf = d => Object.values(db.orders).find(o => o.driverId === d.id && DRIVER_ACTIVE.includes(o.status));
 const ratingOf = d => {
   const r = Object.values(db.orders).filter(o => o.driverId === d.id && o.rating);
@@ -211,6 +219,15 @@ async function api(req, res, p, q) {
 
   if (M === 'GET' && p === '/api/info') return send(res, 200, { inviteRequired: !!INVITE });
   if (M === 'GET' && p === '/api/push/key') return send(res, 200, { key: push.publicKey() });
+  if (M === 'GET' && p === '/api/tariffs') return send(res, 200, { tariffs: TARIFFS, night: { active: isNight(), k: NIGHT.k, from: NIGHT.from, to: NIGHT.to } });
+  if (M === 'GET' && (m = /^\/api\/track\/([a-f0-9]{16})$/.exec(p))) {      // ссылка «следить за поездкой» для близких, без телефонов
+    if (limited('track:' + ip, 120, 60000)) return fail(res, 429, 'Слишком часто');
+    const o = Object.values(db.orders).find(x => x.share === m[1]);
+    if (!o || (!ACTIVE.includes(o.status) && Date.now() - (o.updated || o.created) > 30 * 60000)) return fail(res, 404, 'Поездка не найдена');
+    const d = o.driverId && db.drivers[o.driverId];
+    const shown = d && DRIVER_ACTIVE.includes(o.status);
+    return send(res, 200, { status: o.status, from: o.from, to: o.to, driver: shown ? { name: d.name, car: d.car, plate: d.plate, loc: driverLoc(d) } : null });
+  }
   if (M === 'GET' && p === '/api/status') return send(res, 200, { driversOnline: driversOnline() });
 
   /* --- пассажир --- */
@@ -221,6 +238,8 @@ async function api(req, res, p, q) {
     if (!PHONE.test(phone)) return fail(res, 400, 'Укажите телефон');
     const t = b.tariff;
     if (t !== 0 && t !== 1) return fail(res, 400, 'Неверный тариф');
+    const pay = b.pay === undefined || b.pay === 'cash' ? 'cash' : b.pay === 'transfer' ? 'transfer' : null;
+    if (!pay) return fail(res, 400, 'Неверный способ оплаты');
     const from = point(b.from), to = point(b.to);
     if (!from || !to) return fail(res, 400, 'Точки должны быть в районе Кандыагаша');
     const pn = normPhone(phone);
@@ -232,7 +251,8 @@ async function api(req, res, p, q) {
       price: price(km, t),
       from: Object.assign(from, { address: str(b.from.address) }),
       to: Object.assign(to, { address: str(b.to.address) }),
-      status: 'searching', driverId: null, created: Date.now()
+      status: 'searching', driverId: null, created: Date.now(),
+      pay, note: str(b.note, 140), share: crypto.randomBytes(8).toString('hex')
     };
     db.orders[o.id] = o; save();
     notifyDrivers(o);
@@ -312,6 +332,12 @@ async function api(req, res, p, q) {
         active: a ? forDriverActive(a) : null, orders: a ? [] : orders
       });
     }
+    if (M === 'GET' && p === '/api/driver/trips') {
+      const trips = Object.values(db.orders).filter(o => o.driverId === d.id && o.status === 'done')
+        .sort((a, b) => (b.updated || b.created) - (a.updated || a.created)).slice(0, 30)
+        .map(o => ({ id: o.id, at: o.updated || o.created, price: o.price, dist: o.dist, from: o.from.address, to: o.to.address, rating: o.rating || 0 }));
+      return send(res, 200, { trips });
+    }
     if (M === 'POST' && p === '/api/driver/location') {
       const b = await readBody(req);
       if (!num(b.lat, -90, 90) || !num(b.lng, -180, 180)) return fail(res, 400, 'Неверные координаты');
@@ -364,6 +390,7 @@ function serveStatic(res, p) {
     res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
     return res.end(js);
   }
+  if (/^\/t\/[a-f0-9]{16}$/.test(p)) return serveFile(res, path.join(ROOT, 'passenger', 'track.html'));
   const sec = /^\/(driver)(\/.*)?$/.exec(p);
   if (sec && !sec[2]) { res.writeHead(301, { Location: '/' + sec[1] + '/' }); return res.end(); }
   const dir = sec ? sec[1] : 'passenger';

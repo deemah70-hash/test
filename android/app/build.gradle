@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+def serverUrl = (project.findProperty('serverUrl') ?: '').toString().trim().replace('"', '')
+
+android {
+    namespace 'kz.zhol.app'
+    compileSdk 34
+
+    defaultConfig {
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+        // Адрес сервера можно вшить при сборке (-PserverUrl=https://...) или ввести на первом запуске
+        buildConfigField 'String', 'DEFAULT_SERVER', "\"${serverUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    flavorDimensions 'role'
+    productFlavors {
+        passenger {
+            dimension 'role'
+            applicationId 'kz.zhol.passenger'
+            resValue 'string', 'app_name', 'Жол'
+            buildConfigField 'boolean', 'IS_DRIVER', 'false'
+            buildConfigField 'String', 'START_PATH', '"/"'
+        }
+        driver {
+            dimension 'role'
+            applicationId 'kz.zhol.driver'
+            resValue 'string', 'app_name', 'Жол Водитель'
+            buildConfigField 'boolean', 'IS_DRIVER', 'true'
+            buildConfigField 'String', 'START_PATH', '"/driver/"'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}

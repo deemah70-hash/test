@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Жол: следить за поездкой</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#fff;--ink:#000;--mute:#6b6b6b;--line:#e2e2e2;--fill:#f3f3f3;--sab:env(safe-area-inset-bottom,0px);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#141414;--ink:#fff;--mute:#a3a3a3;--line:#2e2e2e;--fill:#242424}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font:400 15px/1.4 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+#m{position:fixed;inset:0;display:none}
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:520px;background:var(--bg);border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);padding:16px 16px calc(18px + var(--sab));display:flex;flex-direction:column;gap:14px}
+body.nomap .sheet{position:static;box-shadow:none;margin-top:8vh}
+.h1{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.hint{color:var(--mute);margin:0}
+.dcard{display:flex;align-items:center;gap:14px}
+.ava{width:52px;height:52px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-size:21px;font-weight:700;flex:none}
+.dinfo{display:flex;flex-direction:column;flex:1;min-width:0}.dinfo b{font-size:17px}.dinfo span{color:var(--mute)}
+.plate{border:2px solid #000;border-radius:8px;padding:3px 10px;font-weight:700;letter-spacing:.08em;background:#fff;color:#000}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.st{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mute)}
+.st i{height:4px;border-radius:2px;background:var(--line)}.st.on{color:var(--ink)}.st.on i{background:var(--ink)}
+.route{background:var(--fill);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-weight:500}
+a.btn{display:block;text-align:center;background:var(--fill);color:inherit;border-radius:12px;padding:13px;font-weight:600;text-decoration:none}
+.brand{color:var(--mute);font-size:13px}
+</style>
+</head>
+<body class="nomap">
+<div id="m"></div>
+<div class="sheet" id="p"><div class="h1">Загрузка…</div></div>
+<script src="/config.js"></script>
+<script>
+const id=location.pathname.split('/').pop();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const HEAD={searching:'Ищут водителя',accepted:'Водитель едет к пассажиру',arrived:'Водитель приехал и ждёт',riding:'Пассажир в пути',done:'Поездка завершена',cancelled:'Поездка отменена',expired:'Поездка отменена'};
+const FILL={accepted:2,arrived:3,riding:4,done:4};
+const STEPS=['Принят','Едет к пассажиру','На месте','В пути'];
+let data=null,map=null,carM=null,fitted=false,stopped=false;
+
+const KEY=(window.CONFIG&&window.CONFIG.API_KEY)||'';
+if(KEY){
+  const s=document.createElement('script');
+  s.src='https://api-maps.yandex.ru/2.1/?apikey='+encodeURIComponent(KEY)+'&lang=ru_RU';
+  s.onload=()=>ymaps.ready(()=>{
+    document.body.classList.remove('nomap');$('#m').style.display='block';
+    map=new ymaps.Map('m',{center:[49.4667,57.4167],zoom:13,controls:['zoomControl']});
+    draw();
+  });
+  document.head.appendChild(s);
+}
+function draw(){
+  if(!map||!data)return;
+  if(!fitted){
+    map.geoObjects.add(new ymaps.Placemark([data.from.lat,data.from.lng],{},{preset:'islands#blackCircleDotIcon'}));
+    map.geoObjects.add(new ymaps.Placemark([data.to.lat,data.to.lng],{},{preset:'islands#blackDotIcon'}));
+    const b=map.geoObjects.getBounds();
+    if(b)map.setBounds(b,{checkZoomRange:true,zoomMargin:[60,40,280,40]});
+    fitted=true;
+  }
+  const loc=data.driver&&data.driver.loc;
+  if(loc){
+    if(!carM){carM=new ymaps.Placemark([loc.lat,loc.lng],{},{preset:'islands#blackAutoIcon'});map.geoObjects.add(carM)}
+    else carM.geometry.setCoordinates([loc.lat,loc.lng]);
+  }
+}
+function view(){
+  const d=data.driver,n=FILL[data.status]||0;
+  const ya=d&&d.loc?`<a class="btn" target="_blank" rel="noopener" href="https://yandex.kz/maps/?pt=${d.loc.lng},${d.loc.lat}&z=16&l=map">Показать машину на карте</a>`:'';
+  $('#p').innerHTML=`<div class="h1">${HEAD[data.status]||'Поездка'}</div>
+    ${n?`<div class="steps">${STEPS.map((t,i)=>`<div class="st ${i<n?'on':''}"><i></i><span>${t}</span></div>`).join('')}</div>`:''}
+    ${d?`<div class="dcard"><div class="ava">${esc(d.name.charAt(0).toUpperCase())}</div><div class="dinfo"><b>${esc(d.name)}</b><span>${esc(d.car)}</span></div><div class="plate">${esc(d.plate)}</div></div>`:''}
+    <div class="route"><div>${esc(data.from.address||'Точка отправления')}</div><div>${esc(data.to.address||'Точка назначения')}</div></div>
+    ${map?'':ya}<p class="brand">Жол, такси Кандыагаш. Страница обновляется сама.</p>`;
+}
+async function tick(){
+  if(stopped)return;
+  try{
+    const r=await fetch('/api/track/'+id);
+    if(r.status===404){stopped=true;$('#p').innerHTML='<div class="h1">Поездка не найдена</div><p class="hint">Ссылка устарела или неверная.</p>';return}
+    data=await r.json();view();draw();
+    if(['done','cancelled','expired'].includes(data.status))stopped=true;
+  }catch(e){}
+}
+tick();setInterval(tick,3000);
+</script>
+</body>
+</html>

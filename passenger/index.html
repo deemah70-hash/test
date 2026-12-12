@@ -76,6 +76,7 @@ button,input{font-family:inherit}
 .rate{font-weight:600}
 .toast{position:fixed;z-index:20;left:50%;top:calc(var(--sat) + 72px);transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 16px;font-size:14px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
 .toast.on{opacity:1}
+.chip.sel{background:var(--ink);color:var(--bg)}
 .err{color:#e11900}
 code{background:var(--fill);padding:1px 5px;border-radius:5px}
 </style>
@@ -93,11 +94,15 @@ code{background:var(--fill);padding:1px 5px;border-radius:5px}
 const {API_KEY='',GEO_KEY=''}=window.CONFIG||{};
 
 const CENTER=[49.4667,57.4167];
-const T=[{n:'Эконом',b:350,k:110,min:500},{n:'Комфорт',b:450,k:150,min:650}];
+let T=[{n:'Эконом',b:350,k:110,min:500},{n:'Комфорт',b:450,k:150,min:650}];
+let nightK=1,nightOn=false,pay='cash',noteText='';
+async function loadTariffs(){try{const j=await api('/api/tariffs');T=j.tariffs;nightOn=!!j.night.active;nightK=nightOn?j.night.k:1;render()}catch(e){}}
+function setPay(p){pay=p;render()}
+function keepInputs(){const a=$('#phone'),n=$('#note');if(a)localStorage.phone=a.value;if(n)noteText=n.value}
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString('ru-RU')+'\u00a0₸';
 let map,A=null,B=null,mA,mB,line,car,route=[],dist=0,dur=0,tar=0,ph='pick',next='A',aA='',aB='',src='',busy=false,raf=0,tmr=0,calcId=0;
-const price=t=>Math.max(T[t].min,Math.round((T[t].b+dist*T[t].k)/50)*50);
+const price=t=>Math.max(T[t].min,Math.round((T[t].b+dist*T[t].k)*nightK/50)*50);
 
 function toast(s){const e=$('#t');e.textContent=s;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)}
 
@@ -131,6 +136,7 @@ function init(){
   $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur();search()}});
   $('#go').onclick=search;
   $('#loc').onclick=locate;
+  loadTariffs();setInterval(loadTariffs,300000);
   render();
 }
 
@@ -244,7 +250,7 @@ async function orderTaxi(){
   if(!/^\+?[\d\s()-]{7,18}$/.test(phone)){toast('Укажите телефон, чтобы водитель мог позвонить');return}
   localStorage.phone=phone;
   try{
-    const o=await api('/api/orders',{phone,tariff:tar,dist,dur,from:{lat:A[0],lng:A[1],address:aA},to:{lat:B[0],lng:B[1],address:aB}});
+    const o=await api('/api/orders',{phone,pay,note:(($('#note')||{}).value||'').trim(),tariff:tar,dist,dur,from:{lat:A[0],lng:A[1],address:aA},to:{lat:B[0],lng:B[1],address:aB}});
     oid=o.id;order=o;lastStatus='searching';ph='search';noDrivers=o.driversOnline===0;render();startPoll();
     enablePush(sub=>api('/api/orders/'+o.id+'/push',{subscription:sub}));
   }catch(e){toast(e.message)}
@@ -307,7 +313,9 @@ async function rate(n){
 }
 function share(){
   const d=order&&order.driver;if(!d)return;
-  const t=`Еду на такси: ${d.car}, номер ${d.plate}, водитель ${d.name}, ${d.phone}. Маршрут: ${order.from.address||'точка А'} → ${order.to.address||'точка Б'}.`;
+  const link=order.share?location.origin+'/t/'+order.share:'';
+  const t=`Еду на такси: ${d.car}, номер ${d.plate}, водитель ${d.name}. Маршрут: ${order.from.address||'точка А'} → ${order.to.address||'точка Б'}.${link?' Следить за поездкой: '+link:''}`;
+  if(window.ZholNative&&ZholNative.share){ZholNative.share(t);return}
   if(navigator.share)navigator.share({text:t}).catch(()=>{});
   else if(navigator.clipboard){navigator.clipboard.writeText(t).then(()=>toast('Скопировано, отправьте близким'))}
   else prompt('Скопируйте текст',t);
@@ -337,6 +345,7 @@ function render(){
 }
 function renderMain(){
   if(!map)return;
+  keepInputs();
   const el=$('#p');
   $('#q').placeholder=next==='A'?'Откуда вас забрать?':'Куда едем?';
   if(ph==='pick'){
@@ -350,7 +359,10 @@ function renderMain(){
     if(!A||!B)el.innerHTML=title+chipRow+route+`<p class="hint">Нажмите на карту или найдите адрес сверху. Маршрут по дорогам построится сам.</p>`+star+(A||B?'<button class="sec" onclick="reset()">Сбросить</button>':'');
     else if(busy)el.innerHTML=title+route+'<div class="row"><div class="spin"></div><b>Строим маршрут по дорогам…</b></div>';
     else el.innerHTML=title+route+`<p class="hint">${dist.toFixed(1)} км · ~${dur} мин ${src?'<span class="src">· маршрут: '+src+'</span>':''}</p>
+      ${nightOn?'<p class="hint">Ночной тариф: цены выше на '+Math.round((nightK-1)*100)+'%</p>':''}
       <div class="tf-list">${T.map((c,i)=>`<button class="tf ${tar===i?'on':''}" onclick="setT(${i})"><span class="ic">${TIC[i]}</span><span class="nm"><b>${c.n}</b><small>~${dur} мин в пути</small></span><strong>${fmt(price(i))}</strong></button>`).join('')}</div>
+      <div class="chips"><button class="chip ${pay==='cash'?'sel':''}" onclick="setPay('cash')">Наличные</button><button class="chip ${pay==='transfer'?'sel':''}" onclick="setPay('transfer')">Перевод</button></div>
+      <input id="note" class="phone" maxlength="140" placeholder="Комментарий водителю (подъезд, ориентир)" value="${esc(noteText)}">
       <input id="phone" class="phone" type="tel" inputmode="tel" placeholder="Ваш телефон" value="${esc(localStorage.phone||'')}" autocomplete="tel">
       <button class="cta" onclick="orderTaxi()">Заказать ${T[tar].n} · ${fmt(price(tar))}</button>${chipRow?'':star}<button class="sec" onclick="reset()">Сбросить</button>`;
   }else if(ph==='search')el.innerHTML=`<div class="h1">Ищем водителя</div><div class="searchbar"></div>
@@ -358,7 +370,7 @@ function renderMain(){
     <div class="bump"><span>Долго нет машины? Предложите больше, заказ станет заметнее.</span><div class="chips"><button class="chip" style="background:var(--card)" onclick="raise(50)">+50 ₸</button><button class="chip" style="background:var(--card)" onclick="raise(100)">+100 ₸</button></div></div>
     <button class="sec" onclick="cancel()">Отменить заказ</button>`;
   else if(ph==='come')el.innerHTML=`<div class="h1">${headline()}</div>${stepsHtml()}${drvCard()}<button class="sec" onclick="cancel()">Отменить поездку</button>`;
-  else if(ph==='ride')el.innerHTML=`<div class="h1">${headline()}</div>${stepsHtml()}${drvCard()}<p class="hint">К оплате: ${fmt(order.price)}, водителю наличными или переводом.</p>`;
+  else if(ph==='ride')el.innerHTML=`<div class="h1">${headline()}</div>${stepsHtml()}${drvCard()}<p class="hint">К оплате: ${fmt(order.price)}, ${order.pay==='transfer'?'переводом':'наличными'} водителю.</p>`;
   else el.innerHTML=`<div class="row"><div class="check">✓</div><div class="h1">Приехали</div></div>
     <div class="fare">${fmt(order.price)}</div><p class="hint">${esc(aA||'Точка А')} → ${esc(aB||'Точка Б')} · ${order.dist.toFixed(1)} км</p>
     ${order.rated?`<p class="hint" style="text-align:center">Спасибо за оценку: <span class="rate">${'★'.repeat(order.rated)}</span></p>`:`<p class="hint" style="text-align:center">Как прошла поездка?</p><div class="stars">${[1,2,3,4,5].map(n=>`<button aria-label="${n}" onclick="rate(${n})">☆</button>`).join('')}</div>`}
