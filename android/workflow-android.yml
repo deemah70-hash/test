@@ -1,0 +1,61 @@
+name: Тестовая сборка APK
+
+# Запускается вручную (Actions → Тестовая сборка APK → Run workflow) и при изменениях в папке android.
+# Готовые файлы появляются в релизе «apk-latest», ссылки на скачивание не меняются.
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'Адрес сервера, вшиваемый в приложение (https://...). Можно оставить пустым: тогда приложение спросит адрес при первом запуске'
+        required: false
+        default: ''
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Сборка
+        working-directory: android
+        env:
+          SERVER_URL: ${{ inputs.server_url || vars.SERVER_URL }}
+        run: gradle assembleDebug --no-daemon -PserverUrl="$SERVER_URL"
+
+      - name: Собрать файлы
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/passenger/debug/*.apk out/zhol-passenger-debug.apk
+          cp android/app/build/outputs/apk/driver/debug/*.apk out/zhol-driver-debug.apk
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhol-apk
+          path: out/*.apk
+
+      - name: Опубликовать в релизе apk-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ inputs.server_url || vars.SERVER_URL }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest out/*.apk --prerelease \
+            --title "Тестовая сборка APK" \
+            --notes "Тестовые APK (подпись debug). Сборка из коммита ${GITHUB_SHA::7}. Адрес сервера: ${SERVER_URL:-вводится при первом запуске}"
